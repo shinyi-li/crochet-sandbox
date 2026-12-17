@@ -15,6 +15,11 @@ export interface StitchPlacement {
   // Unit vector along the row, toward the next stitch, used to orient
   // the loop's tilt consistently rather than randomly.
   along: Vec3
+  // Where this stitch's post reaches down to: the row below for most
+  // stitches, the magic circle center or a foundation chain stitch for
+  // the first row. Null only for the foundation chain itself, which has
+  // nothing underneath it.
+  postTo: Vec3 | null
 }
 
 // One placement per actual stitch in the row, not per row: this is what
@@ -26,6 +31,12 @@ export interface StitchPlacement {
 // works for the whole piece without scaling row by row.
 export function roundStitchPlacements(results: RowResult[]): StitchPlacement[] {
   const placements: StitchPlacement[] = []
+  // Starts at the magic circle itself: a single point at the center,
+  // height 0, which is exactly what every first-round stitch's post
+  // should reach down to.
+  let prevRadius = 0
+  let prevY = 0
+
   results.forEach((r, rowIndex) => {
     if (r.stitchCount <= 0) return
     const radiusInches = r.stitchCount / (2 * Math.PI * STITCHES_PER_INCH_ASSUMED)
@@ -42,12 +53,21 @@ export function roundStitchPlacements(results: RowResult[]): StitchPlacement[] {
       const angle = (2 * Math.PI * k) / r.stitchCount + brickOffset
       const outward: Vec3 = { x: Math.cos(angle), y: 0, z: Math.sin(angle) }
       const along: Vec3 = { x: -Math.sin(angle), y: 0, z: Math.cos(angle) }
+      // Straight down at the same angle, transitioning from this row's
+      // radius to the row below's: follows the piece's taper rather than
+      // assuming a constant radius, so a post leans outward on a
+      // widening round the same way a real stitch would.
+      const postTo: Vec3 = { x: prevRadius * outward.x, y: prevY, z: prevRadius * outward.z }
       placements.push({
         position: { x: radius * outward.x, y, z: radius * outward.z },
         outward,
         along,
+        postTo,
       })
     }
+
+    prevRadius = radius
+    prevY = y
   })
   return placements
 }
@@ -55,6 +75,11 @@ export function roundStitchPlacements(results: RowResult[]): StitchPlacement[] {
 export function flatStitchPlacements(results: RowResult[]): StitchPlacement[] {
   const placements: StitchPlacement[] = []
   let y = 0
+  // The foundation chain sits one stitch-spacing below row 1, which is
+  // what row 1 actually works into, rather than floating with nothing
+  // underneath it.
+  let prevY = -stitchSpacing()
+
   results.forEach((r, rowIndex) => {
     const heightInches = r.height / STITCHES_PER_INCH_ASSUMED
     const rowHeight = heightInches * SCENE_UNITS_PER_INCH
@@ -73,12 +98,41 @@ export function flatStitchPlacements(results: RowResult[]): StitchPlacement[] {
           position: { x, y: centerY, z: 0 },
           outward: { x: 0, y: 0, z: 1 },
           along: { x: 1, y: 0, z: 0 },
+          postTo: { x, y: prevY, z: 0 },
         })
       }
+      prevY = centerY
     }
 
     y += rowHeight
   })
+  return placements
+}
+
+// The chain every flat piece starts from, which row 1 above is worked
+// into. Matches row 1's stitch count and width one-to-one, the ordinary
+// assumption for a straight-edged piece. Has no post of its own: it's
+// the foundation everything else connects to, not connected to anything
+// further down.
+export function foundationChainPlacements(results: RowResult[]): StitchPlacement[] {
+  const firstRow = results.find((r) => r.stitchCount > 0)
+  if (!firstRow) return []
+
+  const widthInches = firstRow.stitchCount / STITCHES_PER_INCH_ASSUMED
+  const width = widthInches * SCENE_UNITS_PER_INCH
+  const stitchWidth = width / firstRow.stitchCount
+  const y = -stitchSpacing()
+
+  const placements: StitchPlacement[] = []
+  for (let k = 0; k < firstRow.stitchCount; k++) {
+    const x = -width / 2 + stitchWidth * (k + 0.5)
+    placements.push({
+      position: { x, y, z: 0 },
+      outward: { x: 0, y: 0, z: 1 },
+      along: { x: 1, y: 0, z: 0 },
+      postTo: null,
+    })
+  }
   return placements
 }
 

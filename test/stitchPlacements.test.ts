@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { evaluatePiece } from "../src/evaluate"
-import { flatStitchPlacements, roundStitchPlacements } from "../src/stitchPlacements"
+import { flatStitchPlacements, foundationChainPlacements, roundStitchPlacements, stitchSpacing } from "../src/stitchPlacements"
 import { plainBlock } from "../src/types"
 import type { Piece } from "../src/types"
 
@@ -38,6 +38,26 @@ describe("roundStitchPlacements", () => {
       expect(len).toBeCloseTo(1, 5)
     }
   })
+
+  it("posts the first row's stitches down to the magic circle center", () => {
+    const results = evaluatePiece(pieceOf("round", 6))
+    for (const p of roundStitchPlacements(results)) {
+      // 0 times a negative cosine can land on -0 in floating point, which
+      // is the same point as 0 but not === it, so compare magnitude.
+      expect(Math.hypot(p.postTo!.x, p.postTo!.y, p.postTo!.z)).toBeCloseTo(0, 10)
+    }
+  })
+
+  it("posts a later row down to the row below's own radius and height, not the center", () => {
+    const results = evaluatePiece(pieceOf("round", 6, 12))
+    const secondRow = roundStitchPlacements(results).slice(6)
+    for (const p of secondRow) {
+      expect(p.postTo).not.toBeNull()
+      const postRadius = Math.hypot(p.postTo!.x, p.postTo!.z)
+      expect(postRadius).toBeGreaterThan(0)
+      expect(p.postTo!.y).toBeLessThan(p.position.y)
+    }
+  })
 })
 
 describe("flatStitchPlacements", () => {
@@ -61,5 +81,33 @@ describe("flatStitchPlacements", () => {
     const rowOneY = placements[0].position.y
     const rowTwoY = placements[placements.length - 1].position.y
     expect(rowTwoY).toBeGreaterThan(rowOneY)
+  })
+
+  it("posts row 1 down to the foundation chain's height, below the row itself", () => {
+    const results = evaluatePiece(pieceOf("flat", 10))
+    for (const p of flatStitchPlacements(results)) {
+      expect(p.postTo).toEqual({ x: p.position.x, y: -stitchSpacing(), z: 0 })
+    }
+  })
+})
+
+describe("foundationChainPlacements", () => {
+  it("matches row 1's stitch count one-to-one", () => {
+    const results = evaluatePiece(pieceOf("flat", 12, 12))
+    expect(foundationChainPlacements(results)).toHaveLength(12)
+  })
+
+  it("sits below row 1 with no post of its own", () => {
+    const results = evaluatePiece(pieceOf("flat", 12))
+    const chain = foundationChainPlacements(results)
+    const row1Y = flatStitchPlacements(results)[0].position.y
+    for (const link of chain) {
+      expect(link.position.y).toBeLessThan(row1Y)
+      expect(link.postTo).toBeNull()
+    }
+  })
+
+  it("is empty for a piece with no real rows yet", () => {
+    expect(foundationChainPlacements([])).toHaveLength(0)
   })
 })
