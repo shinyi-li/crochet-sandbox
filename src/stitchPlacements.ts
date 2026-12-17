@@ -26,15 +26,20 @@ export interface StitchPlacement {
 // works for the whole piece without scaling row by row.
 export function roundStitchPlacements(results: RowResult[]): StitchPlacement[] {
   const placements: StitchPlacement[] = []
-  for (const r of results) {
-    if (r.stitchCount <= 0) continue
+  results.forEach((r, rowIndex) => {
+    if (r.stitchCount <= 0) return
     const radiusInches = r.stitchCount / (2 * Math.PI * STITCHES_PER_INCH_ASSUMED)
     const heightInches = r.cumulativeHeight / STITCHES_PER_INCH_ASSUMED
     const radius = radiusInches * SCENE_UNITS_PER_INCH
     const y = heightInches * SCENE_UNITS_PER_INCH
+    // A stitch inserts into the stitch below it, which centers it over the
+    // gap between two stitches of the row beneath, not stacked directly on
+    // top of one. Alternating a half-stitch rotation every other row is
+    // what produces that brick-like nesting instead of a plain grid.
+    const brickOffset = (rowIndex % 2) * (Math.PI / r.stitchCount)
 
     for (let k = 0; k < r.stitchCount; k++) {
-      const angle = (2 * Math.PI * k) / r.stitchCount
+      const angle = (2 * Math.PI * k) / r.stitchCount + brickOffset
       const outward: Vec3 = { x: Math.cos(angle), y: 0, z: Math.sin(angle) }
       const along: Vec3 = { x: -Math.sin(angle), y: 0, z: Math.cos(angle) }
       placements.push({
@@ -43,14 +48,14 @@ export function roundStitchPlacements(results: RowResult[]): StitchPlacement[] {
         along,
       })
     }
-  }
+  })
   return placements
 }
 
 export function flatStitchPlacements(results: RowResult[]): StitchPlacement[] {
   const placements: StitchPlacement[] = []
   let y = 0
-  for (const r of results) {
+  results.forEach((r, rowIndex) => {
     const heightInches = r.height / STITCHES_PER_INCH_ASSUMED
     const rowHeight = heightInches * SCENE_UNITS_PER_INCH
     const centerY = y + rowHeight / 2
@@ -58,8 +63,12 @@ export function flatStitchPlacements(results: RowResult[]): StitchPlacement[] {
     if (r.stitchCount > 0) {
       const widthInches = r.stitchCount / STITCHES_PER_INCH_ASSUMED
       const width = widthInches * SCENE_UNITS_PER_INCH
+      const stitchWidth = width / r.stitchCount
+      // Same brick nesting as the round case, just a sideways half-stitch
+      // shift instead of a rotation.
+      const brickOffset = (rowIndex % 2) * (stitchWidth / 2)
       for (let k = 0; k < r.stitchCount; k++) {
-        const x = -width / 2 + (width / r.stitchCount) * (k + 0.5)
+        const x = -width / 2 + stitchWidth * (k + 0.5) + brickOffset
         placements.push({
           position: { x, y: centerY, z: 0 },
           outward: { x: 0, y: 0, z: 1 },
@@ -69,7 +78,7 @@ export function flatStitchPlacements(results: RowResult[]): StitchPlacement[] {
     }
 
     y += rowHeight
-  }
+  })
   return placements
 }
 

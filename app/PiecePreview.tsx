@@ -16,6 +16,16 @@ const MAX_STITCH_INSTANCES = 3000
 // toward pointing straight up, giving each stitch a diagonal, "crossing
 // over itself" look rather than lying flat or standing bolt upright.
 const TILT_RADIANS = (55 * Math.PI) / 180
+// A real stitch's visible top is an open V of two strands, not a closed
+// ring, so the loop is built as a partial arc rather than a full torus.
+// Leaving roughly a third of the circle open is what reads as a V instead
+// of an O.
+const ARC_RADIANS = Math.PI * 1.45
+// Three.js sweeps a torus's arc starting from its local +X axis, so the
+// midpoint of the swept material sits at ARC_RADIANS / 2, not pointing
+// up. This spins it so that midpoint, the visible "top" of the V, faces
+// local +Y instead, with the open gap facing down toward the post.
+const ARC_SPIN_RADIANS = Math.PI / 2 - ARC_RADIANS / 2
 
 function placementMatrix(p: StitchPlacement): THREE.Matrix4 {
   const outward = new THREE.Vector3(p.outward.x, p.outward.y, p.outward.z)
@@ -30,7 +40,9 @@ function placementMatrix(p: StitchPlacement): THREE.Matrix4 {
   const localY = new THREE.Vector3().crossVectors(holeAxis, along).normalize()
   const localX = new THREE.Vector3().crossVectors(localY, holeAxis).normalize()
 
-  const matrix = new THREE.Matrix4().makeBasis(localX, localY, holeAxis)
+  const basis = new THREE.Matrix4().makeBasis(localX, localY, holeAxis)
+  const spin = new THREE.Matrix4().makeRotationZ(ARC_SPIN_RADIANS)
+  const matrix = basis.multiply(spin)
   matrix.setPosition(p.position.x, p.position.y, p.position.z)
   return matrix
 }
@@ -38,7 +50,10 @@ function placementMatrix(p: StitchPlacement): THREE.Matrix4 {
 function StitchLoops({ placements, color }: { placements: StitchPlacement[]; color: string }) {
   const meshRef = useRef<THREE.InstancedMesh>(null)
   const spacing = stitchSpacing()
-  const mainRadius = spacing * 0.42
+  // Sized to noticeably overlap neighboring stitches both ways, which is
+  // what makes the loops nest into a tight, interlocked fabric instead of
+  // sitting apart from each other like separate beads.
+  const mainRadius = spacing * 0.62
   const tubeRadius = mainRadius * 0.4
 
   useEffect(() => {
@@ -56,7 +71,7 @@ function StitchLoops({ placements, color }: { placements: StitchPlacement[]; col
 
   return (
     <instancedMesh ref={meshRef} args={[undefined, undefined, MAX_STITCH_INSTANCES]} frustumCulled={false}>
-      <torusGeometry args={[mainRadius, tubeRadius, 8, 12]} />
+      <torusGeometry args={[mainRadius, tubeRadius, 8, 14, ARC_RADIANS]} />
       <meshStandardMaterial color={color} roughness={0.85} metalness={0} />
     </instancedMesh>
   )
