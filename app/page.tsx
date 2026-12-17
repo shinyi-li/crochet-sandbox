@@ -118,11 +118,6 @@ export default function Home() {
       <p className="subtitle">Tap in stitches, build it up row by row, and see what you get. No set pattern needed.</p>
 
       <div className="layout">
-      <div className="preview-column">
-        <PiecePreview results={results} construction={piece.construction} />
-        <p className="preview-hint">Drag to rotate. This is a stylized guess at proportions, not a measured pattern.</p>
-      </div>
-
       <div className="editor-column">
       <div className="card">
         <div className="field">
@@ -240,6 +235,11 @@ export default function Home() {
       <button className="button" onClick={addRow}>
         + Add row
       </button>
+      </div>
+
+      <div className="preview-column">
+        <PiecePreview results={results} construction={piece.construction} />
+        <p className="preview-hint">Drag to rotate. This is a stylized guess at proportions, not a measured pattern.</p>
       </div>
       </div>
     </main>
