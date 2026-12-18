@@ -7,13 +7,16 @@ import * as THREE from "three"
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib"
 import type { RowResult } from "../src/evaluate"
 import { pieceExtent } from "../src/profile"
-import { flatStitchPlacements, foundationChainPath, roundStitchPlacements, stitchSpacing } from "../src/stitchPlacements"
+import { flatChainPaths, flatStitchPlacements, roundStitchPlacements, stitchSpacing } from "../src/stitchPlacements"
 import type { StitchPlacement, Vec3 } from "../src/stitchPlacements"
 import type { Construction } from "../src/types"
 import { YARN_RADIUS_FRACTION } from "../src/yarnPath"
 
 const MAX_INSTANCES = 3000
 const STITCH_COLOR = "#d98b5f"
+// A flat piece's chains lie along x with their V's spreading in y, so
+// their front faces +z, toward the default camera.
+const CHAIN_FRONT: Vec3 = { x: 0, y: 0, z: 1 }
 
 // How far the loop's hole-axis leans from pointing straight outward
 // toward pointing straight up, giving each stitch a diagonal, "crossing
@@ -123,26 +126,96 @@ function Posts({ placements }: { placements: StitchPlacement[] }) {
   )
 }
 
+// How much a strand of yarn spreads across the chain's face, and thins
+// front to back, when it's pulled snug against the strands around it.
+// Real yarn is soft and squashes flat where it presses on itself, which
+// is what makes a chain read as one dense braid; perfectly round tubes
+// leave a groove between neighboring strands that reads as separate
+// ropes instead.
+const YARN_SPREAD = 1.45
+const YARN_THIN = 0.75
+
+// A tube swept along `curve` with an oval cross-section: wider along the
+// chain's face, thinner along `front`. Three.js's TubeGeometry only does
+// round ones, and lets its cross-section twist freely along the curve,
+// which would turn an oval's wide side every which way.
+function yarnTubeGeometry(curve: THREE.Curve<THREE.Vector3>, segments: number, radius: number, front: THREE.Vector3) {
+  const radial = 14
+  const across = radius * YARN_SPREAD
+  const depth = radius * YARN_THIN
+  const positions: number[] = []
+  const normals: number[] = []
+  const indices: number[] = []
+  let depthAxis = front.clone()
+
+  for (let i = 0; i <= segments; i++) {
+    const center = curve.getPointAt(i / segments)
+    const tangent = curve.getTangentAt(i / segments)
+    // The thin side faces `front`, kept perpendicular to the strand. Where
+    // the strand itself points nearly along `front` (a leg passing through
+    // a loop front to back), that direction is undefined, so the previous
+    // ring's orientation carries on and only eases toward `front` as fast
+    // as the strand allows, rather than snapping and kinking the tube.
+    const carried = depthAxis.clone().sub(tangent.clone().multiplyScalar(depthAxis.dot(tangent))).normalize()
+    const projected = front.clone().sub(tangent.clone().multiplyScalar(front.dot(tangent)))
+    const weight = Math.min(1, projected.lengthSq()) * 0.5
+    depthAxis = projected.lengthSq() > 1e-8 ? carried.lerp(projected.normalize(), weight).normalize() : carried
+    const acrossAxis = new THREE.Vector3().crossVectors(tangent, depthAxis).normalize()
+
+    for (let j = 0; j <= radial; j++) {
+      const theta = (j / radial) * Math.PI * 2
+      const c = Math.cos(theta)
+      const s = Math.sin(theta)
+      positions.push(
+        center.x + acrossAxis.x * across * c + depthAxis.x * depth * s,
+        center.y + acrossAxis.y * across * c + depthAxis.y * depth * s,
+        center.z + acrossAxis.z * across * c + depthAxis.z * depth * s
+      )
+      const n = acrossAxis
+        .clone()
+        .multiplyScalar(c / across)
+        .add(depthAxis.clone().multiplyScalar(s / depth))
+        .normalize()
+      normals.push(n.x, n.y, n.z)
+    }
+  }
+
+  for (let i = 0; i < segments; i++) {
+    for (let j = 0; j < radial; j++) {
+      const a = i * (radial + 1) + j
+      const b = a + radial + 1
+      indices.push(a, b, a + 1, b, b + 1, a + 1)
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3))
+  geometry.setIndex(indices)
+  return geometry
+}
+
 // One continuous tube swept along the yarn's actual path, rather than a
 // row of separate primitives: this is what reads as a single piece of
 // yarn pulled through itself instead of beads with seams between them.
 // The path already encodes the chain's real topology (each loop's legs
 // pass through the loop before it), so the tube only has to follow it.
-function YarnStrand({ points }: { points: Vec3[] }) {
+function YarnStrand({ points, front }: { points: Vec3[]; front: Vec3 }) {
   const spacing = stitchSpacing()
   const radius = YARN_RADIUS_FRACTION * spacing
 
   const geometry = useMemo(() => {
     if (points.length < 2) return null
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(p.x, p.y, p.z)))
-    return new THREE.TubeGeometry(curve, points.length * 4, radius, 12, false)
-  }, [points, radius])
+    const segments = points.length * 4
+    return yarnTubeGeometry(curve, segments, radius, new THREE.Vector3(front.x, front.y, front.z))
+  }, [points, radius, front])
 
   if (!geometry) return null
 
   // A swept tube is open at both ends, which shows as a hollow ring where
   // the yarn's loose tails stop. Capping each end with a ball of the same
-  // radius rounds it off like a cut strand of yarn.
+  // size rounds it off like a cut strand of yarn.
   const ends = [points[0], points[points.length - 1]]
 
   return (
@@ -152,7 +225,7 @@ function YarnStrand({ points }: { points: Vec3[] }) {
       </mesh>
       {ends.map((p, i) => (
         <mesh key={i} position={[p.x, p.y, p.z]}>
-          <sphereGeometry args={[radius, 12, 8]} />
+          <sphereGeometry args={[radius * YARN_SPREAD * 0.9, 12, 8]} />
           <meshStandardMaterial color={STITCH_COLOR} roughness={0.85} metalness={0} />
         </mesh>
       ))}
@@ -165,21 +238,26 @@ function YarnStrand({ points }: { points: Vec3[] }) {
 // gets silently overwritten on the very next frame unless the controls'
 // own state is updated too. Owning both the camera and the controls ref
 // in one place is what makes that possible.
-function CameraRig({ extent }: { extent: { across: number; height: number } }) {
+// `bottom` is where the piece starts below its first row: 0 for a round
+// piece's magic circle, one stitch-spacing down for the chain a flat piece
+// starts from, so a lone chain is framed in the middle of the view
+// instead of sitting at the bottom edge with its tail cut off.
+function CameraRig({ extent, bottom }: { extent: { across: number; height: number }; bottom: number }) {
   const { camera } = useThree()
   const controlsRef = useRef<OrbitControlsImpl>(null)
 
   useEffect(() => {
     const size = Math.max(extent.across, extent.height, 0.5)
     const distance = size * 2.2
-    camera.position.set(distance * 0.8, size * 0.6, distance * 0.8)
+    const centerY = (bottom + extent.height) / 2
+    camera.position.set(distance * 0.8, centerY + size * 0.45, distance * 0.8)
     camera.updateProjectionMatrix()
     const controls = controlsRef.current
     if (controls) {
-      controls.target.set(0, extent.height / 2, 0)
+      controls.target.set(0, centerY, 0)
       controls.update()
     }
-  }, [camera, extent.across, extent.height])
+  }, [camera, extent.across, extent.height, bottom])
 
   return <OrbitControls ref={controlsRef} enablePan={false} minDistance={0.3} />
 }
@@ -190,7 +268,7 @@ export function PiecePreview({ results, construction }: { results: RowResult[]; 
     () => (construction === "round" ? roundStitchPlacements(results) : flatStitchPlacements(results)),
     [results, construction]
   )
-  const chainPath = useMemo(() => (construction === "flat" ? foundationChainPath(results) : []), [results, construction])
+  const chainPaths = useMemo(() => (construction === "flat" ? flatChainPaths(results) : []), [results, construction])
 
   return (
     <div className="preview-canvas">
@@ -200,8 +278,10 @@ export function PiecePreview({ results, construction }: { results: RowResult[]; 
         <directionalLight position={[-3, 2, -2]} intensity={0.3} />
         <StitchLoops placements={placements} />
         <Posts placements={placements} />
-        <YarnStrand points={chainPath} />
-        <CameraRig extent={extent} />
+        {chainPaths.map((points, i) => (
+          <YarnStrand key={i} points={points} front={CHAIN_FRONT} />
+        ))}
+        <CameraRig extent={extent} bottom={construction === "flat" ? -stitchSpacing() : 0} />
       </Canvas>
     </div>
   )

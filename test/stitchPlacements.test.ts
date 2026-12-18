@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { evaluatePiece } from "../src/evaluate"
-import { flatStitchPlacements, foundationChainPath, roundStitchPlacements, stitchSpacing } from "../src/stitchPlacements"
+import { flatChainPaths, flatStitchPlacements, roundStitchPlacements, stitchSpacing } from "../src/stitchPlacements"
 import { plainBlock } from "../src/types"
-import type { Piece } from "../src/types"
+import type { Piece, StitchType } from "../src/types"
 
 function pieceOf(construction: "round" | "flat", ...stitchCounts: number[]): Piece {
   return {
@@ -91,25 +91,54 @@ describe("flatStitchPlacements", () => {
   })
 })
 
-describe("foundationChainPath", () => {
-  it("returns a continuous path, not one point per stitch", () => {
+function flatPiece(...rows: [StitchType, number][]): Piece {
+  return {
+    construction: "flat",
+    rows: rows.map(([stitch, count], i) => ({ id: `${i}`, blocks: [plainBlock(stitch, count)] })),
+  }
+}
+
+describe("flatChainPaths", () => {
+  it("adds a starting chain under a piece that begins with worked stitches", () => {
     const results = evaluatePiece(pieceOf("flat", 12, 12))
-    const path = foundationChainPath(results)
+    const paths = flatChainPaths(results)
+    expect(paths).toHaveLength(1)
     // a continuous yarn path samples many points per link, not 1:1 with
     // stitch count the way the old discrete placements did
-    expect(path.length).toBeGreaterThan(12)
+    expect(paths[0].length).toBeGreaterThan(12)
   })
 
-  it("sits below row 1 the whole way along", () => {
+  it("sits that starting chain below row 1, apart from its hanging tails", () => {
     const results = evaluatePiece(pieceOf("flat", 12))
-    const path = foundationChainPath(results)
+    const [path] = flatChainPaths(results)
     const row1Y = flatStitchPlacements(results)[0].position.y
-    for (const point of path) {
-      expect(point.y).toBeLessThan(row1Y)
-    }
+    const chainTop = Math.max(...path.map((p) => p.y))
+    expect(chainTop).toBeLessThan(row1Y)
+  })
+
+  it("draws a row of only chains as one chain, with no second chain or loops on top", () => {
+    const results = evaluatePiece(flatPiece(["ch", 3]))
+    expect(flatChainPaths(results)).toHaveLength(1)
+    expect(flatStitchPlacements(results)).toHaveLength(0)
+  })
+
+  it("works the next row into a starting chain row exactly as into the automatic one", () => {
+    const chainedFirst = flatStitchPlacements(evaluatePiece(flatPiece(["ch", 6], ["sc", 6])))
+    const automatic = flatStitchPlacements(evaluatePiece(flatPiece(["sc", 6])))
+    expect(chainedFirst.map((p) => p.position.y)).toEqual(automatic.map((p) => p.position.y))
+    expect(chainedFirst.map((p) => p.postTo)).toEqual(automatic.map((p) => p.postTo))
+  })
+
+  it("draws a later chain-only row as its own chain, above the rows below it", () => {
+    const results = evaluatePiece(flatPiece(["sc", 6], ["ch", 6]))
+    const paths = flatChainPaths(results)
+    expect(paths).toHaveLength(2)
+    const rowY = flatStitchPlacements(results)[0].position.y
+    const later = paths[1].slice(20, 60)
+    expect(Math.min(...later.map((p) => p.y))).toBeGreaterThan(rowY - stitchSpacing())
   })
 
   it("is empty for a piece with no real rows yet", () => {
-    expect(foundationChainPath([])).toHaveLength(0)
+    expect(flatChainPaths([])).toHaveLength(0)
   })
 })

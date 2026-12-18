@@ -1,4 +1,5 @@
 import type { RowResult } from "./evaluate"
+import type { Row } from "./types"
 import { SCENE_UNITS_PER_INCH, STITCHES_PER_INCH_ASSUMED } from "./profile"
 import { chainYarnPath } from "./yarnPath"
 import type { Vec3 } from "./yarnPath"
@@ -70,22 +71,63 @@ export function roundStitchPlacements(results: RowResult[]): StitchPlacement[] {
   return placements
 }
 
+// A row made only of chain stitches. It isn't worked into anything below,
+// so it has no loops or posts of its own to place: it's drawn as a chain,
+// one continuous strand of yarn, instead.
+export function isChainRow(row: Row): boolean {
+  return row.blocks.length > 0 && row.blocks.every((b) => b.stitch === "ch")
+}
+
+interface FlatRow {
+  result: RowResult
+  // Counted from the first row worked into the starting chain, not
+  // counting a starting chain row itself, so brick offsets line up the
+  // same whether that chain is automatic or one the piece began with.
+  rowIndex: number
+  centerY: number
+}
+
+// Where each non-empty row of a flat piece sits. The chain a flat piece
+// starts from sits one stitch-spacing below row 1, which is what row 1
+// actually works into. If the piece's first row is itself a run of
+// chains, that row IS that starting chain: it takes the same spot rather
+// than stacking a second chain on top of an automatic one, and the rows
+// above it land exactly where they would on the automatic one.
+function flatRowLayout(results: RowResult[]): FlatRow[] {
+  const rows: FlatRow[] = []
+  const foundationY = -stitchSpacing()
+  let y = 0
+  let first = true
+  let skipped = 0
+
+  results.forEach((r, index) => {
+    const rowHeight = (r.height / STITCHES_PER_INCH_ASSUMED) * SCENE_UNITS_PER_INCH
+    if (r.stitchCount > 0 && first && isChainRow(r.row)) {
+      rows.push({ result: r, rowIndex: -1, centerY: foundationY })
+      first = false
+      skipped = index + 1
+      return
+    }
+    if (r.stitchCount > 0) {
+      rows.push({ result: r, rowIndex: index - skipped, centerY: y + rowHeight / 2 })
+      first = false
+    }
+    y += rowHeight
+  })
+  return rows
+}
+
+function rowWidth(stitchCount: number): number {
+  return (stitchCount / STITCHES_PER_INCH_ASSUMED) * SCENE_UNITS_PER_INCH
+}
+
 export function flatStitchPlacements(results: RowResult[]): StitchPlacement[] {
   const placements: StitchPlacement[] = []
-  let y = 0
-  // The foundation chain sits one stitch-spacing below row 1, which is
-  // what row 1 actually works into, rather than floating with nothing
-  // underneath it.
   let prevY = -stitchSpacing()
 
-  results.forEach((r, rowIndex) => {
-    const heightInches = r.height / STITCHES_PER_INCH_ASSUMED
-    const rowHeight = heightInches * SCENE_UNITS_PER_INCH
-    const centerY = y + rowHeight / 2
-
-    if (r.stitchCount > 0) {
-      const widthInches = r.stitchCount / STITCHES_PER_INCH_ASSUMED
-      const width = widthInches * SCENE_UNITS_PER_INCH
+  for (const { result: r, rowIndex, centerY } of flatRowLayout(results)) {
+    if (!isChainRow(r.row)) {
+      const width = rowWidth(r.stitchCount)
       const stitchWidth = width / r.stitchCount
       // Same brick nesting as the round case, just a sideways half-stitch
       // shift instead of a rotation.
@@ -99,30 +141,35 @@ export function flatStitchPlacements(results: RowResult[]): StitchPlacement[] {
           postTo: { x, y: prevY, z: 0 },
         })
       }
-      prevY = centerY
     }
-
-    y += rowHeight
-  })
+    prevY = centerY
+  }
   return placements
 }
 
-// The chain every flat piece starts from, which row 1 above is worked
-// into. Matches row 1's stitch count and width one-to-one, the ordinary
-// assumption for a straight-edged piece. Returned as one continuous
-// yarn path rather than discrete placements, since a chain is one
-// strand of yarn, not a row of separate beads.
-export function foundationChainPath(results: RowResult[]): Vec3[] {
-  const firstRow = results.find((r) => r.stitchCount > 0)
-  if (!firstRow) return []
+function chainAt(centerY: number, stitchCount: number): Vec3[] {
+  const width = rowWidth(stitchCount)
+  const start: Vec3 = { x: -width / 2, y: centerY, z: 0 }
+  return chainYarnPath(start, { x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }, stitchCount, width / stitchCount)
+}
 
-  const widthInches = firstRow.stitchCount / STITCHES_PER_INCH_ASSUMED
-  const width = widthInches * SCENE_UNITS_PER_INCH
-  const stitchWidth = width / firstRow.stitchCount
-  const y = -stitchSpacing()
-  const start: Vec3 = { x: -width / 2, y, z: 0 }
+// Every chain in a flat piece, each as one continuous yarn path rather
+// than discrete placements, since a chain is one strand of yarn, not a
+// row of separate beads. That's each row made only of chains, plus the
+// starting chain row 1 is worked into when the piece doesn't begin with
+// chains of its own, sized one-to-one with row 1, the ordinary
+// assumption for a straight-edged piece.
+export function flatChainPaths(results: RowResult[]): Vec3[][] {
+  const layout = flatRowLayout(results)
+  if (layout.length === 0) return []
 
-  return chainYarnPath(start, { x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }, firstRow.stitchCount, stitchWidth)
+  const paths: Vec3[][] = []
+  const first = layout[0].result
+  if (!isChainRow(first.row)) paths.push(chainAt(-stitchSpacing(), first.stitchCount))
+  for (const { result, centerY } of layout) {
+    if (isChainRow(result.row)) paths.push(chainAt(centerY, result.stitchCount))
+  }
+  return paths
 }
 
 // The constant stitch spacing every placement above is built from, so the
