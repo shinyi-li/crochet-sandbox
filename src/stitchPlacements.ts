@@ -122,7 +122,7 @@ export function foundationChainPath(results: RowResult[]): Vec3[] {
   const y = -stitchSpacing()
   const start: Vec3 = { x: -width / 2, y, z: 0 }
 
-  return chainYarnPath(start, { x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }, { x: 0, y: 0, z: 1 }, firstRow.stitchCount, stitchWidth)
+  return chainYarnPath(start, { x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }, firstRow.stitchCount, stitchWidth)
 }
 
 // The constant stitch spacing every placement above is built from, so the

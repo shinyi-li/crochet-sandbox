@@ -130,10 +130,10 @@ function Posts({ placements }: { placements: StitchPlacement[] }) {
 // simpler case.
 function YarnStrand({ points }: { points: Vec3[] }) {
   const spacing = stitchSpacing()
-  // Sized relative to the coil's own pitch (how far it advances per
-  // turn) so neighboring wraps actually overlap rather than just
-  // touching at a single tangent point, which still reads as a seam.
-  const radius = spacing * 0.42
+  // Roughly matches the working stitches' own yarn thickness (their loop
+  // torus uses a tube radius of about 0.25 * spacing) so the chain reads
+  // as the same weight of yarn, not a thinner or thicker strand.
+  const radius = spacing * 0.22
 
   const geometry = useMemo(() => {
     if (points.length < 2) return null
