@@ -16,6 +16,7 @@
   --warning-soft: #fbe4d6;
   --warning-border: #f0c6a3;
 
+  --ch: #8d8270;
   --sc: #bc6b43;
   --hdc: #c99a2a;
   --dc: #7e9b6e;
@@ -175,6 +176,9 @@ h1 {
   transform: translateY(1px) scale(0.97);
 }
 
+.stitch-ch {
+  background: var(--ch);
+}
 .stitch-sc {
   background: var(--sc);
 }

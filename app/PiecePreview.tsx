@@ -7,13 +7,8 @@ import * as THREE from "three"
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib"
 import type { RowResult } from "../src/evaluate"
 import { pieceExtent } from "../src/profile"
-import {
-  flatStitchPlacements,
-  foundationChainPlacements,
-  roundStitchPlacements,
-  stitchSpacing,
-} from "../src/stitchPlacements"
-import type { StitchPlacement } from "../src/stitchPlacements"
+import { flatStitchPlacements, foundationChainPath, roundStitchPlacements, stitchSpacing } from "../src/stitchPlacements"
+import type { StitchPlacement, Vec3 } from "../src/stitchPlacements"
 import type { Construction } from "../src/types"
 
 const MAX_INSTANCES = 3000
@@ -50,19 +45,6 @@ function loopMatrix(p: StitchPlacement): THREE.Matrix4 {
   const basis = new THREE.Matrix4().makeBasis(localX, localY, holeAxis)
   const spin = new THREE.Matrix4().makeRotationZ(ARC_SPIN_RADIANS)
   const matrix = basis.multiply(spin)
-  matrix.setPosition(p.position.x, p.position.y, p.position.z)
-  return matrix
-}
-
-// A chain link lies on its side along the row, unlike a working stitch's
-// loop, which stands up and faces outward. The hole-axis points along the
-// row direction instead of outward, so a line of them reads as a linked
-// rope rather than a row of upright V's.
-function chainMatrix(p: StitchPlacement): THREE.Matrix4 {
-  const outward = new THREE.Vector3(p.outward.x, p.outward.y, p.outward.z)
-  const along = new THREE.Vector3(p.along.x, p.along.y, p.along.z)
-  const up = new THREE.Vector3().crossVectors(along, outward).normalize()
-  const matrix = new THREE.Matrix4().makeBasis(outward, up, along)
   matrix.setPosition(p.position.x, p.position.y, p.position.z)
   return matrix
 }
@@ -140,19 +122,29 @@ function Posts({ placements }: { placements: StitchPlacement[] }) {
   )
 }
 
-function FoundationChain({ placements }: { placements: StitchPlacement[] }) {
+// One continuous tube following an actual yarn path, rather than a row
+// of separate primitives placed next to each other: this is what reads
+// as one piece of yarn woven into itself instead of beads with seams
+// between them. Used for the foundation chain, and meant to extend to
+// the working stitches once this approach is proven out on the
+// simpler case.
+function YarnStrand({ points }: { points: Vec3[] }) {
   const spacing = stitchSpacing()
-  const mainRadius = spacing * 0.5
-  const tubeRadius = mainRadius * 0.4
-  const meshRef = useInstances(placements.length, (i) => chainMatrix(placements[i]), [placements])
+  const radius = spacing * 0.28
 
-  if (placements.length === 0) return null
+  const geometry = useMemo(() => {
+    if (points.length < 2) return null
+    const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(p.x, p.y, p.z)))
+    const tubularSegments = Math.max(points.length * 2, 16)
+    return new THREE.TubeGeometry(curve, tubularSegments, radius, 8, false)
+  }, [points, radius])
+
+  if (!geometry) return null
 
   return (
-    <instancedMesh ref={meshRef} args={[undefined, undefined, MAX_INSTANCES]} frustumCulled={false}>
-      <torusGeometry args={[mainRadius, tubeRadius, 8, 14]} />
+    <mesh geometry={geometry}>
       <meshStandardMaterial color={STITCH_COLOR} roughness={0.85} metalness={0} />
-    </instancedMesh>
+    </mesh>
   )
 }
 
@@ -186,10 +178,7 @@ export function PiecePreview({ results, construction }: { results: RowResult[]; 
     () => (construction === "round" ? roundStitchPlacements(results) : flatStitchPlacements(results)),
     [results, construction]
   )
-  const chainPlacements = useMemo(
-    () => (construction === "flat" ? foundationChainPlacements(results) : []),
-    [results, construction]
-  )
+  const chainPath = useMemo(() => (construction === "flat" ? foundationChainPath(results) : []), [results, construction])
 
   return (
     <div className="preview-canvas">
@@ -199,7 +188,7 @@ export function PiecePreview({ results, construction }: { results: RowResult[]; 
         <directionalLight position={[-3, 2, -2]} intensity={0.3} />
         <StitchLoops placements={placements} />
         <Posts placements={placements} />
-        <FoundationChain placements={chainPlacements} />
+        <YarnStrand points={chainPath} />
         <CameraRig extent={extent} />
       </Canvas>
     </div>

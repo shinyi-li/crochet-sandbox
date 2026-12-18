@@ -17,6 +17,10 @@ describe("block constructors", () => {
   it("makeBlock dispatches to the right shape", () => {
     expect(makeBlock("tr", "increase", 2)).toEqual({ stitch: "tr", into: 1, out: 2, repeat: 2 })
   })
+
+  it("builds a chain as 0 into, 1 out, unlike every worked stitch", () => {
+    expect(plainBlock("ch", 4)).toEqual({ stitch: "ch", into: 0, out: 1, repeat: 4 })
+  })
 })
 
 describe("sameBlockKind", () => {

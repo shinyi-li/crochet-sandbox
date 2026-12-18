@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { evaluatePiece } from "../src/evaluate"
-import { flatStitchPlacements, foundationChainPlacements, roundStitchPlacements, stitchSpacing } from "../src/stitchPlacements"
+import { flatStitchPlacements, foundationChainPath, roundStitchPlacements, stitchSpacing } from "../src/stitchPlacements"
 import { plainBlock } from "../src/types"
 import type { Piece } from "../src/types"
 
@@ -91,23 +91,25 @@ describe("flatStitchPlacements", () => {
   })
 })
 
-describe("foundationChainPlacements", () => {
-  it("matches row 1's stitch count one-to-one", () => {
+describe("foundationChainPath", () => {
+  it("returns a continuous path, not one point per stitch", () => {
     const results = evaluatePiece(pieceOf("flat", 12, 12))
-    expect(foundationChainPlacements(results)).toHaveLength(12)
+    const path = foundationChainPath(results)
+    // a continuous yarn path samples many points per link, not 1:1 with
+    // stitch count the way the old discrete placements did
+    expect(path.length).toBeGreaterThan(12)
   })
 
-  it("sits below row 1 with no post of its own", () => {
+  it("sits below row 1 the whole way along", () => {
     const results = evaluatePiece(pieceOf("flat", 12))
-    const chain = foundationChainPlacements(results)
+    const path = foundationChainPath(results)
     const row1Y = flatStitchPlacements(results)[0].position.y
-    for (const link of chain) {
-      expect(link.position.y).toBeLessThan(row1Y)
-      expect(link.postTo).toBeNull()
+    for (const point of path) {
+      expect(point.y).toBeLessThan(row1Y)
     }
   })
 
   it("is empty for a piece with no real rows yet", () => {
-    expect(foundationChainPlacements([])).toHaveLength(0)
+    expect(foundationChainPath([])).toHaveLength(0)
   })
 })

@@ -24,8 +24,14 @@ function newRow(): Row {
 
 function describeBlock(b: Block): string {
   const shapeLabel =
-    b.into === 1 && b.out === 1 ? "" : b.into === 1 && b.out === 2 ? " inc" : b.into === 2 && b.out === 1 ? " dec" : ` (${b.into}→${b.out})`
-  return `${b.stitch}${shapeLabel} ×${b.repeat}`
+    b.stitch === "ch" || (b.into === 1 && b.out === 1)
+      ? ""
+      : b.into === 1 && b.out === 2
+        ? " inc"
+        : b.into === 2 && b.out === 1
+          ? " dec"
+          : ` (${b.into}\u2192${b.out})`
+  return `${b.stitch}${shapeLabel} \u00d7${b.repeat}`
 }
 
 export default function Home() {
@@ -140,6 +146,14 @@ export default function Home() {
       </div>
 
       <div className="card palette">
+        <div className="palette-group">
+          <span className="palette-label">ch</span>
+          <div className="palette-buttons">
+            <button className="chip-button stitch-ch" onClick={() => addBlockToActiveRow("ch", "plain")}>
+              chain
+            </button>
+          </div>
+        </div>
         {STITCH_TYPES.map((stitch) => (
           <div key={stitch} className="palette-group">
             <span className="palette-label">{stitch}</span>

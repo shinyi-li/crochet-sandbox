@@ -1,11 +1,9 @@
 import type { RowResult } from "./evaluate"
 import { SCENE_UNITS_PER_INCH, STITCHES_PER_INCH_ASSUMED } from "./profile"
+import { chainYarnPath } from "./yarnPath"
+import type { Vec3 } from "./yarnPath"
 
-export interface Vec3 {
-  x: number
-  y: number
-  z: number
-}
+export type { Vec3 }
 
 export interface StitchPlacement {
   position: Vec3
@@ -111,10 +109,10 @@ export function flatStitchPlacements(results: RowResult[]): StitchPlacement[] {
 
 // The chain every flat piece starts from, which row 1 above is worked
 // into. Matches row 1's stitch count and width one-to-one, the ordinary
-// assumption for a straight-edged piece. Has no post of its own: it's
-// the foundation everything else connects to, not connected to anything
-// further down.
-export function foundationChainPlacements(results: RowResult[]): StitchPlacement[] {
+// assumption for a straight-edged piece. Returned as one continuous
+// yarn path rather than discrete placements, since a chain is one
+// strand of yarn, not a row of separate beads.
+export function foundationChainPath(results: RowResult[]): Vec3[] {
   const firstRow = results.find((r) => r.stitchCount > 0)
   if (!firstRow) return []
 
@@ -122,18 +120,9 @@ export function foundationChainPlacements(results: RowResult[]): StitchPlacement
   const width = widthInches * SCENE_UNITS_PER_INCH
   const stitchWidth = width / firstRow.stitchCount
   const y = -stitchSpacing()
+  const start: Vec3 = { x: -width / 2, y, z: 0 }
 
-  const placements: StitchPlacement[] = []
-  for (let k = 0; k < firstRow.stitchCount; k++) {
-    const x = -width / 2 + stitchWidth * (k + 0.5)
-    placements.push({
-      position: { x, y, z: 0 },
-      outward: { x: 0, y: 0, z: 1 },
-      along: { x: 1, y: 0, z: 0 },
-      postTo: null,
-    })
-  }
-  return placements
+  return chainYarnPath(start, { x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }, { x: 0, y: 0, z: 1 }, firstRow.stitchCount, stitchWidth)
 }
 
 // The constant stitch spacing every placement above is built from, so the
