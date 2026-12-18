@@ -10,6 +10,7 @@ import { pieceExtent } from "../src/profile"
 import { flatStitchPlacements, foundationChainPath, roundStitchPlacements, stitchSpacing } from "../src/stitchPlacements"
 import type { StitchPlacement, Vec3 } from "../src/stitchPlacements"
 import type { Construction } from "../src/types"
+import { YARN_RADIUS_FRACTION } from "../src/yarnPath"
 
 const MAX_INSTANCES = 3000
 const STITCH_COLOR = "#d98b5f"
@@ -122,32 +123,40 @@ function Posts({ placements }: { placements: StitchPlacement[] }) {
   )
 }
 
-// One continuous tube following an actual yarn path, rather than a row
-// of separate primitives placed next to each other: this is what reads
-// as one piece of yarn woven into itself instead of beads with seams
-// between them. Used for the foundation chain, and meant to extend to
-// the working stitches once this approach is proven out on the
-// simpler case.
+// One continuous tube swept along the yarn's actual path, rather than a
+// row of separate primitives: this is what reads as a single piece of
+// yarn pulled through itself instead of beads with seams between them.
+// The path already encodes the chain's real topology (each loop's legs
+// pass through the loop before it), so the tube only has to follow it.
 function YarnStrand({ points }: { points: Vec3[] }) {
   const spacing = stitchSpacing()
-  // Roughly matches the working stitches' own yarn thickness (their loop
-  // torus uses a tube radius of about 0.25 * spacing) so the chain reads
-  // as the same weight of yarn, not a thinner or thicker strand.
-  const radius = spacing * 0.22
+  const radius = YARN_RADIUS_FRACTION * spacing
 
   const geometry = useMemo(() => {
     if (points.length < 2) return null
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(p.x, p.y, p.z)))
-    const tubularSegments = Math.max(points.length * 2, 16)
-    return new THREE.TubeGeometry(curve, tubularSegments, radius, 10, false)
+    return new THREE.TubeGeometry(curve, points.length * 4, radius, 12, false)
   }, [points, radius])
 
   if (!geometry) return null
 
+  // A swept tube is open at both ends, which shows as a hollow ring where
+  // the yarn's loose tails stop. Capping each end with a ball of the same
+  // radius rounds it off like a cut strand of yarn.
+  const ends = [points[0], points[points.length - 1]]
+
   return (
-    <mesh geometry={geometry}>
-      <meshStandardMaterial color={STITCH_COLOR} roughness={0.85} metalness={0} />
-    </mesh>
+    <>
+      <mesh geometry={geometry}>
+        <meshStandardMaterial color={STITCH_COLOR} roughness={0.85} metalness={0} />
+      </mesh>
+      {ends.map((p, i) => (
+        <mesh key={i} position={[p.x, p.y, p.z]}>
+          <sphereGeometry args={[radius, 12, 8]} />
+          <meshStandardMaterial color={STITCH_COLOR} roughness={0.85} metalness={0} />
+        </mesh>
+      ))}
+    </>
   )
 }
 

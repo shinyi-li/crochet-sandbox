@@ -1,62 +1,94 @@
+import * as THREE from "three"
 import { describe, expect, it } from "vitest"
-import { chainYarnPath } from "../src/yarnPath"
+import {
+  chainYarnPath,
+  END_TAIL_POINTS,
+  POINTS_PER_STITCH,
+  START_TAIL_POINTS,
+  YARN_RADIUS_FRACTION,
+} from "../src/yarnPath"
 
 const ALONG = { x: 1, y: 0, z: 0 }
-const SWING_AXIS = { x: 0, y: 1, z: 0 }
+const FACE = { x: 0, y: 1, z: 0 }
 const ORIGIN = { x: 0, y: 0, z: 0 }
 
+// Samples the path the same way the renderer sweeps its tube, then finds
+// the closest approach between any two stretches of yarn that aren't
+// simply neighbors along the strand. Anything within half a turn of a
+// yarn-wide circle along the strand counts as a neighbor: points that
+// close are the same bend, like the hairpin into each back bump, not two
+// strands touching.
+function closestSelfApproach(points: { x: number; y: number; z: number }[], radius: number): number {
+  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(p.x, p.y, p.z)))
+  const samples = curve.getSpacedPoints(points.length * 4)
+  const step = curve.getLength() / (samples.length - 1)
+  const skip = Math.ceil((Math.PI * radius) / step)
+  let closest = Infinity
+  for (let i = 0; i < samples.length; i++) {
+    for (let j = i + skip; j < samples.length; j++) {
+      closest = Math.min(closest, samples[i].distanceTo(samples[j]))
+    }
+  }
+  return closest
+}
+
+const stitchStart = (i: number) => START_TAIL_POINTS + i * POINTS_PER_STITCH
+
 describe("chainYarnPath", () => {
-  it("starts exactly at the given start point", () => {
-    const points = chainYarnPath(ORIGIN, ALONG, SWING_AXIS, 3, 1)
-    expect(points[0]).toEqual(ORIGIN)
+  it("never passes the yarn through itself, tails included", () => {
+    const spacing = 1
+    const radius = YARN_RADIUS_FRACTION * spacing
+    const points = chainYarnPath(ORIGIN, ALONG, FACE, 5, spacing)
+    expect(closestSelfApproach(points, radius)).toBeGreaterThanOrEqual(radius * 2 * 0.95)
   })
 
-  it("advances along the given direction by roughly linkCount * spacing", () => {
-    const points = chainYarnPath(ORIGIN, ALONG, SWING_AXIS, 4, 0.5)
-    const last = points[points.length - 1]
-    expect(last.x).toBeCloseTo(4 * 0.5, 5)
-  })
-
-  it("produces more points for more links, at a consistent density", () => {
-    const short = chainYarnPath(ORIGIN, ALONG, SWING_AXIS, 2, 1, 10)
-    const long = chainYarnPath(ORIGIN, ALONG, SWING_AXIS, 6, 1, 10)
-    expect(long.length).toBeGreaterThan(short.length)
-    expect(short.length).toBe(21) // 2 links * 10 points/link + 1
-  })
-
-  it("stays within a bounded swing off the centerline, not drifting away", () => {
-    // Link spacing of 1 gives a swing amplitude of 0.45, so the path
-    // should never stray further than that; this just checks it doesn't
-    // grow unbounded over many links, not an exact bound.
-    const points = chainYarnPath(ORIGIN, ALONG, SWING_AXIS, 5, 1)
-    for (const p of points) {
-      expect(Math.abs(p.y)).toBeLessThanOrEqual(0.45 + 1e-9)
+  it("runs each stitch's legs from behind the chain out to its front", () => {
+    const points = chainYarnPath(ORIGIN, ALONG, FACE, 4, 1)
+    for (let i = 0; i < 4; i++) {
+      expect(points[stitchStart(i)].z).toBeLessThan(0)
+      expect(points[stitchStart(i) + 12].z).toBeGreaterThan(0)
     }
   })
 
-  it("alternates sides from one link to the next, which is what gives the braid its V pattern", () => {
-    const points = chainYarnPath(ORIGIN, ALONG, SWING_AXIS, 2, 1, 16)
-    const firstLinkPeak = points[8] // s = 0.5, middle of link 1
-    const secondLinkPeak = points[24] // s = 1.5, middle of link 2
-    expect(firstLinkPeak.y).toBeGreaterThan(0)
-    expect(secondLinkPeak.y).toBeLessThan(0)
+  it("advances one stitch length per stitch along the chain", () => {
+    const points = chainYarnPath(ORIGIN, ALONG, FACE, 4, 0.5)
+    expect(points[stitchStart(3)].x - points[stitchStart(0)].x).toBeCloseTo(3 * 0.5, 10)
   })
 
-  it("stays flat: never swings off the plane containing along and swingAxis", () => {
-    const points = chainYarnPath(ORIGIN, ALONG, SWING_AXIS, 4, 1)
-    for (const p of points) {
-      expect(p.z).toBe(0)
+  it("leaves a tail hanging down off each end of the chain", () => {
+    const points = chainYarnPath(ORIGIN, ALONG, FACE, 4, 1)
+    expect(points).toHaveLength(START_TAIL_POINTS + 4 * POINTS_PER_STITCH + END_TAIL_POINTS)
+
+    const chain = points.slice(START_TAIL_POINTS, points.length - END_TAIL_POINTS)
+    const lowestChain = Math.min(...chain.map((p) => p.y))
+    const first = points[0]
+    const last = points[points.length - 1]
+    expect(first.y).toBeLessThan(lowestChain - 0.5)
+    expect(last.y).toBeLessThan(lowestChain - 0.5)
+    // Off either end, not dangling from the middle.
+    expect(first.x).toBeLessThan(Math.min(...chain.map((p) => p.x)))
+    expect(last.x).toBeGreaterThan(Math.max(...chain.map((p) => p.x)))
+  })
+
+  it("keeps the stitches themselves close to the chain's centerline", () => {
+    const points = chainYarnPath(ORIGIN, ALONG, FACE, 5, 1)
+    for (const p of points.slice(START_TAIL_POINTS, points.length - END_TAIL_POINTS)) {
+      expect(Math.abs(p.y)).toBeLessThanOrEqual(0.6)
+      expect(Math.abs(p.z)).toBeLessThanOrEqual(0.6)
     }
   })
 
   it("returns nothing for zero or negative links", () => {
-    expect(chainYarnPath(ORIGIN, ALONG, SWING_AXIS, 0, 1)).toHaveLength(0)
-    expect(chainYarnPath(ORIGIN, ALONG, SWING_AXIS, -2, 1)).toHaveLength(0)
+    expect(chainYarnPath(ORIGIN, ALONG, FACE, 0, 1)).toHaveLength(0)
+    expect(chainYarnPath(ORIGIN, ALONG, FACE, -2, 1)).toHaveLength(0)
   })
 
-  it("starts from an arbitrary offset point, not just the origin", () => {
+  it("translates with an arbitrary start point", () => {
     const start = { x: 2, y: 3, z: -1 }
-    const points = chainYarnPath(start, ALONG, SWING_AXIS, 2, 1)
-    expect(points[0]).toEqual(start)
+    const atOrigin = chainYarnPath(ORIGIN, ALONG, FACE, 2, 1)
+    const moved = chainYarnPath(start, ALONG, FACE, 2, 1)
+    expect(moved[20].x - atOrigin[20].x).toBeCloseTo(2, 10)
+    expect(moved[20].y - atOrigin[20].y).toBeCloseTo(3, 10)
+    expect(moved[20].z - atOrigin[20].z).toBeCloseTo(-1, 10)
   })
 })
