@@ -130,13 +130,16 @@ function Posts({ placements }: { placements: StitchPlacement[] }) {
 // simpler case.
 function YarnStrand({ points }: { points: Vec3[] }) {
   const spacing = stitchSpacing()
-  const radius = spacing * 0.28
+  // Sized relative to the coil's own pitch (how far it advances per
+  // turn) so neighboring wraps actually overlap rather than just
+  // touching at a single tangent point, which still reads as a seam.
+  const radius = spacing * 0.42
 
   const geometry = useMemo(() => {
     if (points.length < 2) return null
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(p.x, p.y, p.z)))
     const tubularSegments = Math.max(points.length * 2, 16)
-    return new THREE.TubeGeometry(curve, tubularSegments, radius, 8, false)
+    return new THREE.TubeGeometry(curve, tubularSegments, radius, 10, false)
   }, [points, radius])
 
   if (!geometry) return null

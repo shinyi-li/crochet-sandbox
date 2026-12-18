@@ -26,10 +26,13 @@ describe("chainYarnPath", () => {
   })
 
   it("stays within a bounded wobble off the straight line, not drifting away", () => {
+    // Link spacing of 1 gives a coil radius of 0.5, so the farthest the
+    // path should ever swing off-axis is twice that; this just checks
+    // it doesn't grow unbounded over many links, not an exact bound.
     const points = chainYarnPath(ORIGIN, ALONG, PERP_A, PERP_B, 5, 1)
     for (const p of points) {
-      expect(Math.abs(p.y)).toBeLessThan(1)
-      expect(Math.abs(p.z)).toBeLessThan(1)
+      expect(Math.abs(p.y)).toBeLessThanOrEqual(1)
+      expect(Math.abs(p.z)).toBeLessThanOrEqual(1)
     }
   })
 
