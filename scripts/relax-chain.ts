@@ -1,4 +1,4 @@
-// Generates the chain stitch shape baked into src/yarnPath.ts.
+// Generates the chain stitch shape baked into src/chainStitch.ts.
 //
 //   npx vite-node scripts/relax-chain.ts
 //

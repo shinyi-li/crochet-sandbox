@@ -3,12 +3,13 @@ import { describe, expect, it } from "vitest"
 import {
   chainYarnPath,
   END_TAIL_POINTS,
-  flatScYarnPath,
-  SC_END_TAIL_POINTS,
+  flatEndTailPoints,
+  flatYarnPath,
   POINTS_PER_STITCH,
   START_TAIL_POINTS,
   YARN_RADIUS_FRACTION,
 } from "../src/yarnPath"
+import type { WorkedStitch, YarnRow } from "../src/yarnPath"
 
 const ALONG = { x: 1, y: 0, z: 0 }
 const FACE = { x: 0, y: 1, z: 0 }
@@ -96,24 +97,47 @@ describe("chainYarnPath", () => {
   })
 })
 
-describe("flatScYarnPath", () => {
+const KINDS: WorkedStitch[] = ["sc", "hdc", "dc", "tr"]
+const rowsOf = (kind: WorkedStitch, counts: number[]): YarnRow[] => counts.map((count) => ({ kind, count }))
+
+describe("flatYarnPath", () => {
   // Row 1 squeezes under the chain's top strands tighter than anywhere
   // else, enough that real yarn would squash a little there, so this
   // allows a little overlap; a strand passing through another would show
   // as a near-zero approach instead.
-  it("never passes the yarn through itself, across rows and turns", () => {
+  it.each(KINDS)("never passes the yarn through itself, across rows and turns (%s)", (kind) => {
     const radius = YARN_RADIUS_FRACTION
-    for (const rows of [[4], [4, 4, 4], [4, 4, 2], [1, 1]]) {
-      const n = Math.max(...rows)
-      const points = flatScYarnPath(ORIGIN, 1, n, rows)
+    for (const counts of [[4], [4, 4, 4], [4, 4, 2], [1, 1]]) {
+      const n = Math.max(...counts)
+      const points = flatYarnPath(ORIGIN, 1, n, rowsOf(kind, counts))
       expect(closestSelfApproach(points, radius)).toBeGreaterThanOrEqual(radius * 2 * 0.75)
     }
   })
 
-  it("is one unbroken strand, with no jumps between stitches, rows or turns", () => {
-    const points = flatScYarnPath(ORIGIN, 1, 5, [5, 5, 3])
+  // Each stitch is settled against whatever row it's worked into, but a
+  // turning chain only against rows worked into their own kind, so where
+  // the stitch changes every row, a turn can press into the row it comes
+  // off by up to about two fifths of the yarn's width. Yarn squashes that
+  // much; what this guards against is a strand passing through another.
+  it("never passes the yarn through itself where rows of different stitches meet", () => {
+    const radius = YARN_RADIUS_FRACTION
+    for (const below of KINDS) {
+      for (const above of KINDS) {
+        if (below === above) continue
+        const rows: YarnRow[] = [
+          { kind: below, count: 3 },
+          { kind: above, count: 3 },
+          { kind: below, count: 3 },
+        ]
+        expect(closestSelfApproach(flatYarnPath(ORIGIN, 1, 3, rows), radius)).toBeGreaterThanOrEqual(radius * 2 * 0.55)
+      }
+    }
+  })
+
+  it.each(KINDS)("is one unbroken strand, with no jumps between stitches, rows or turns (%s)", (kind) => {
+    const points = flatYarnPath(ORIGIN, 1, 5, rowsOf(kind, [5, 5, 3]))
     // The loose tails at either end are drawn with sparser points.
-    for (let i = START_TAIL_POINTS + 1; i < points.length - SC_END_TAIL_POINTS; i++) {
+    for (let i = START_TAIL_POINTS + 1; i < points.length - flatEndTailPoints(kind); i++) {
       const p = points[i - 1]
       const q = points[i]
       expect(Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z)).toBeLessThan(0.4)
@@ -122,36 +146,45 @@ describe("flatScYarnPath", () => {
 
   it("starts with the same chain a chain on its own would be", () => {
     const chain = chainYarnPath(ORIGIN, ALONG, FACE, 4, 1)
-    const worked = flatScYarnPath(ORIGIN, 1, 4, [4])
     const chainPart = START_TAIL_POINTS + 4 * POINTS_PER_STITCH
-    expect(worked.slice(0, chainPart)).toEqual(chain.slice(0, chainPart))
+    for (const kind of KINDS) {
+      const worked = flatYarnPath(ORIGIN, 1, 4, rowsOf(kind, [4]))
+      expect(worked.slice(0, chainPart)).toEqual(chain.slice(0, chainPart))
+    }
   })
 
-  it("builds each row on top of the last, finishing where the last stitch made is", () => {
-    const one = flatScYarnPath(ORIGIN, 1, 4, [4])
-    const two = flatScYarnPath(ORIGIN, 1, 4, [4, 4])
+  it.each(KINDS)("builds each row on top of the last, finishing where the last stitch made is (%s)", (kind) => {
+    const one = flatYarnPath(ORIGIN, 1, 4, rowsOf(kind, [4]))
+    const two = flatYarnPath(ORIGIN, 1, 4, rowsOf(kind, [4, 4]))
     const top = (pts: typeof one) => Math.max(...pts.map((p) => p.y))
     expect(top(two)).toBeGreaterThan(top(one) + 0.8)
     // Adding a row keeps everything already made exactly where it was.
-    const madeBeforeTail = one.length - SC_END_TAIL_POINTS
+    const madeBeforeTail = one.length - flatEndTailPoints(kind)
     expect(two.slice(0, madeBeforeTail)).toEqual(one.slice(0, madeBeforeTail))
   })
 
-  it("works row 1 back along the chain and row 2 back the other way", () => {
-    const rowEndX = (rows: number[]) => {
-      const pts = flatScYarnPath(ORIGIN, 1, 6, rows)
-      return pts[pts.length - SC_END_TAIL_POINTS - 1].x
+  it("stacks taller stitches taller", () => {
+    const top = (kind: WorkedStitch) => Math.max(...flatYarnPath(ORIGIN, 1, 4, rowsOf(kind, [4, 4])).map((p) => p.y))
+    expect(top("hdc")).toBeGreaterThan(top("sc") + 0.4)
+    expect(top("dc")).toBeGreaterThan(top("hdc") + 1)
+    expect(top("tr")).toBeGreaterThan(top("dc") + 1.5)
+  })
+
+  it.each(KINDS)("works row 1 back along the chain and row 2 back the other way (%s)", (kind) => {
+    const rowEndX = (counts: number[]) => {
+      const pts = flatYarnPath(ORIGIN, 1, 6, rowsOf(kind, counts))
+      return pts[pts.length - flatEndTailPoints(kind) - 1].x
     }
     // Row 1 ends near the chain's starting end, row 2 near its far end.
     expect(rowEndX([6])).toBeLessThan(1.5)
     expect(rowEndX([6, 6])).toBeGreaterThan(4.5)
   })
 
-  it("draws a row in progress only as far as it has been made", () => {
-    const partial = flatScYarnPath(ORIGIN, 1, 6, [6, 2])
-    const full = flatScYarnPath(ORIGIN, 1, 6, [6, 6])
+  it.each(KINDS)("draws a row in progress only as far as it has been made (%s)", (kind) => {
+    const partial = flatYarnPath(ORIGIN, 1, 6, rowsOf(kind, [6, 2]))
+    const full = flatYarnPath(ORIGIN, 1, 6, rowsOf(kind, [6, 6]))
     expect(partial.length).toBeLessThan(full.length)
-    const made = partial.length - SC_END_TAIL_POINTS
+    const made = partial.length - flatEndTailPoints(kind)
     expect(partial.slice(0, made)).toEqual(full.slice(0, made))
   })
 })

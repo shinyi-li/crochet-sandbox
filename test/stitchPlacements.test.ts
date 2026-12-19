@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { evaluatePiece } from "../src/evaluate"
 import { flatChainPaths, flatStitchPlacements, roundStitchPlacements, stitchSpacing } from "../src/stitchPlacements"
-import { plainBlock } from "../src/types"
-import type { Piece, StitchType } from "../src/types"
+import { increaseBlock, plainBlock } from "../src/types"
+import type { Block, Piece, StitchType } from "../src/types"
 
 function pieceOf(construction: "round" | "flat", ...stitchCounts: number[]): Piece {
   return {
@@ -11,12 +11,13 @@ function pieceOf(construction: "round" | "flat", ...stitchCounts: number[]): Pie
   }
 }
 
-// Flat pieces in a stitch still drawn with placeholder loops and posts,
-// for the tests about those placements.
+// Flat pieces of rows still drawn with placeholder loops and posts (ones
+// with increases), for the tests about those placements. Each count must
+// be even: every stitch is one of an increase's two.
 function placeholderPiece(...stitchCounts: number[]): Piece {
   return {
     construction: "flat",
-    rows: stitchCounts.map((count) => ({ id: `${count}`, blocks: [plainBlock("hdc", count)] })),
+    rows: stitchCounts.map((count) => ({ id: `${count}`, blocks: [increaseBlock("hdc", count / 2)] })),
   }
 }
 
@@ -100,10 +101,11 @@ describe("flatStitchPlacements", () => {
   })
 })
 
-function flatPiece(...rows: [StitchType, number][]): Piece {
+// Rows of plain stitches, or a block of any shaping.
+function flatPiece(...rows: ([StitchType, number] | Block)[]): Piece {
   return {
     construction: "flat",
-    rows: rows.map(([stitch, count], i) => ({ id: `${i}`, blocks: [plainBlock(stitch, count)] })),
+    rows: rows.map((row, i) => ({ id: `${i}`, blocks: [Array.isArray(row) ? plainBlock(row[0], row[1]) : row] })),
   }
 }
 
@@ -132,14 +134,14 @@ describe("flatChainPaths", () => {
   })
 
   it("works the next row into a starting chain row exactly as into the automatic one", () => {
-    const chainedFirst = flatStitchPlacements(evaluatePiece(flatPiece(["ch", 6], ["hdc", 6])))
-    const automatic = flatStitchPlacements(evaluatePiece(flatPiece(["hdc", 6])))
+    const chainedFirst = flatStitchPlacements(evaluatePiece(flatPiece(["ch", 6], increaseBlock("hdc", 3))))
+    const automatic = flatStitchPlacements(evaluatePiece(flatPiece(increaseBlock("hdc", 3))))
     expect(chainedFirst.map((p) => p.position.y)).toEqual(automatic.map((p) => p.position.y))
     expect(chainedFirst.map((p) => p.postTo)).toEqual(automatic.map((p) => p.postTo))
   })
 
   it("draws a later chain-only row as its own chain, above the rows below it", () => {
-    const results = evaluatePiece(flatPiece(["hdc", 6], ["ch", 6]))
+    const results = evaluatePiece(flatPiece(increaseBlock("hdc", 3), ["ch", 6]))
     const paths = flatChainPaths(results)
     expect(paths).toHaveLength(2)
     const rowY = flatStitchPlacements(results)[0].position.y
@@ -151,8 +153,16 @@ describe("flatChainPaths", () => {
     expect(flatChainPaths([])).toHaveLength(0)
   })
 
-  it("draws single crochet rows and their chain as one strand, with no placeholders", () => {
-    const results = evaluatePiece(flatPiece(["sc", 5], ["sc", 5], ["sc", 5]))
+  it("draws plain rows and their chain as one strand, with no placeholders", () => {
+    for (const stitch of ["sc", "hdc", "dc", "tr"] as const) {
+      const results = evaluatePiece(flatPiece([stitch, 5], [stitch, 5], [stitch, 5]))
+      expect(flatChainPaths(results)).toHaveLength(1)
+      expect(flatStitchPlacements(results)).toHaveLength(0)
+    }
+  })
+
+  it("draws plain rows of different stitches as one strand too", () => {
+    const results = evaluatePiece(flatPiece(["sc", 4], ["dc", 4], ["hdc", 4], ["tr", 4]))
     expect(flatChainPaths(results)).toHaveLength(1)
     expect(flatStitchPlacements(results)).toHaveLength(0)
   })
@@ -171,8 +181,8 @@ describe("flatChainPaths", () => {
     expect(path.length).toBeGreaterThan(chainOnly.length)
   })
 
-  it("goes back to placeholders for rows past the single crochet ones", () => {
-    const results = evaluatePiece(flatPiece(["sc", 4], ["hdc", 4]))
+  it("goes back to placeholders for rows past the plain ones", () => {
+    const results = evaluatePiece(flatPiece(["sc", 4], increaseBlock("sc", 2)))
     expect(flatChainPaths(results)).toHaveLength(1)
     expect(flatStitchPlacements(results)).toHaveLength(4)
   })
