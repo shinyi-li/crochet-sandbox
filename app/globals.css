@@ -258,22 +258,71 @@ h1 {
 }
 
 .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
   font-family: var(--body-font-stack);
   font-weight: 700;
   font-size: 0.82rem;
   border: none;
   border-radius: 10px;
-  padding: 0.35rem 0.65rem;
+  padding: 0.2rem 0.25rem 0.2rem 0.6rem;
   color: #fff8f3;
 }
 
-button.chip {
-  cursor: pointer;
-  opacity: 1;
+.chip-label,
+.chip-count,
+.chip-count-input {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  padding: 0;
 }
 
-button.chip:hover {
-  filter: brightness(0.92);
+button.chip-label {
+  cursor: pointer;
+}
+
+button.chip-label:hover {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+/* The count sits in its own little pill so it reads as tappable. */
+.chip-count {
+  cursor: text;
+  border-radius: 7px;
+  padding: 0.15rem 0.4rem;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.chip-count:hover {
+  background: rgba(255, 255, 255, 0.32);
+}
+
+.stitch-ch .chip-count {
+  background: rgba(0, 0, 0, 0.07);
+}
+
+.stitch-ch .chip-count:hover {
+  background: rgba(0, 0, 0, 0.13);
+}
+
+.chip-count-input {
+  width: 3.2em;
+  border-radius: 7px;
+  padding: 0.15rem 0.35rem;
+  background: #fff8f3;
+  color: var(--text);
+  outline: 2px solid rgba(255, 255, 255, 0.7);
+  -moz-appearance: textfield;
+}
+
+.chip-count-input::-webkit-outer-spin-button,
+.chip-count-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 .empty-hint {

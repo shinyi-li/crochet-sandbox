@@ -22,6 +22,10 @@ function newRow(): Row {
   return { id: crypto.randomUUID(), blocks: [] }
 }
 
+// Most stitches one block can hold when its count is typed in. Far more
+// than a hand-made row needs, low enough that the 3D view stays smooth.
+const MAX_REPEAT = 99
+
 function describeBlock(b: Block): string {
   const shapeLabel =
     b.stitch === "ch" || (b.into === 1 && b.out === 1)
@@ -31,7 +35,7 @@ function describeBlock(b: Block): string {
         : b.into === 2 && b.out === 1
           ? " dec"
           : ` (${b.into}\u2192${b.out})`
-  return `${b.stitch}${shapeLabel} \u00d7${b.repeat}`
+  return `${b.stitch}${shapeLabel}`
 }
 
 export default function Home() {
@@ -41,6 +45,17 @@ export default function Home() {
   // clicks faster than React's render cycle would otherwise read a stale
   // activeRowId from the closure. The ref is always current immediately.
   const activeRowIdRef = useRef(activeRowId)
+  // Which chip's count is being typed into, and what has been typed so far.
+  const [editing, setEditingState] = useState<{ rowId: string; index: number; draft: string } | null>(null)
+  // Mirrored in a ref so Enter/Escape followed by the input's blur (which
+  // can fire as it unmounts) commits at most once: a second commit of "0"
+  // would delete the next block too.
+  const editingRef = useRef(editing)
+
+  function setEditing(next: typeof editing) {
+    editingRef.current = next
+    setEditingState(next)
+  }
 
   function setActiveRowId(id: string) {
     activeRowIdRef.current = id
@@ -89,6 +104,29 @@ export default function Home() {
         return { ...row, blocks }
       }),
     }))
+  }
+
+  // Typed counts: 0 removes the block, anything else is clamped to
+  // 1..MAX_REPEAT, and text that isn't a number leaves the count alone.
+  function setBlockRepeat(rowId: string, index: number, typed: string) {
+    const n = Number.parseInt(typed, 10)
+    if (!Number.isFinite(n)) return
+    setPiece((p) => ({
+      ...p,
+      rows: p.rows.map((row) => {
+        if (row.id !== rowId || !row.blocks[index]) return row
+        const blocks = [...row.blocks]
+        if (n <= 0) blocks.splice(index, 1)
+        else blocks[index] = { ...blocks[index], repeat: Math.min(MAX_REPEAT, n) }
+        return { ...row, blocks }
+      }),
+    }))
+  }
+
+  function commitEditing() {
+    const current = editingRef.current
+    if (current) setBlockRepeat(current.rowId, current.index, current.draft)
+    setEditing(null)
   }
 
   function addRow() {
@@ -212,22 +250,56 @@ export default function Home() {
               {row.blocks.length === 0 && <span className="empty-hint">tap the palette above to add stitches</span>}
               {row.blocks.map((b, i) => {
                 const isLast = i === row.blocks.length - 1
-                return isLast ? (
-                  <button
-                    key={i}
-                    className={`chip stitch-${b.stitch}`}
-                    title="Tap to remove one"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      setActiveRowId(row.id)
-                      removeLastBlock(row.id)
-                    }}
-                  >
-                    {describeBlock(b)}
-                  </button>
-                ) : (
+                const isEditing = editing?.rowId === row.id && editing.index === i
+                return (
                   <span key={i} className={`chip stitch-${b.stitch}`}>
-                    {describeBlock(b)}
+                    {isLast ? (
+                      <button
+                        className="chip-label"
+                        title="Tap to remove one"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setActiveRowId(row.id)
+                          removeLastBlock(row.id)
+                        }}
+                      >
+                        {describeBlock(b)}
+                      </button>
+                    ) : (
+                      <span className="chip-label">{describeBlock(b)}</span>
+                    )}
+                    {isEditing ? (
+                      <input
+                        className="chip-count-input"
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        max={MAX_REPEAT}
+                        aria-label={`How many ${describeBlock(b)}`}
+                        autoFocus
+                        value={editing.draft}
+                        onFocus={(e) => e.currentTarget.select()}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) => setEditing({ ...editing, draft: e.target.value })}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") commitEditing()
+                          else if (e.key === "Escape") setEditing(null)
+                        }}
+                        onBlur={commitEditing}
+                      />
+                    ) : (
+                      <button
+                        className="chip-count"
+                        title="Tap to type how many"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setActiveRowId(row.id)
+                          setEditing({ rowId: row.id, index: i, draft: String(b.repeat) })
+                        }}
+                      >
+                        &times;{b.repeat}
+                      </button>
+                    )}
                   </span>
                 )
               })}
