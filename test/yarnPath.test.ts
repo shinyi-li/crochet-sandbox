@@ -10,6 +10,7 @@ import {
   YARN_RADIUS_FRACTION,
 } from "../src/yarnPath"
 import type { WorkedStitch, YarnRow } from "../src/yarnPath"
+import { CHAIN_TURNS, STITCH_SHAPES, TURNS } from "../src/stitchShapes"
 
 const ALONG = { x: 1, y: 0, z: 0 }
 const FACE = { x: 0, y: 1, z: 0 }
@@ -101,24 +102,27 @@ const KINDS: WorkedStitch[] = ["sc", "hdc", "dc", "tr"]
 const rowsOf = (kind: WorkedStitch, counts: number[]): YarnRow[] => counts.map((count) => ({ kind, count }))
 
 describe("flatYarnPath", () => {
-  // Row 1 squeezes under the chain's top strands tighter than anywhere
-  // else, enough that real yarn would squash a little there, so this
-  // allows a little overlap; a strand passing through another would show
-  // as a near-zero approach instead.
+  // Strands are settled apart at their sample points, and the smooth tube
+  // drawn through them can cut up to about a third of the yarn's width
+  // closer between samples, mostly where the head's legs bend sharply
+  // into it (where each stitch leans to stack straight, src/stitchLean.ts)
+  // and where row 1 squeezes under the chain's top strands. Real yarn
+  // squashes that much; a strand passing through another would show as a
+  // near-zero approach instead.
   it.each(KINDS)("never passes the yarn through itself, across rows and turns (%s)", (kind) => {
     const radius = YARN_RADIUS_FRACTION
     for (const counts of [[4], [4, 4, 4], [4, 4, 2], [1, 1]]) {
       const n = Math.max(...counts)
       const points = flatYarnPath(ORIGIN, 1, n, rowsOf(kind, counts))
-      expect(closestSelfApproach(points, radius)).toBeGreaterThanOrEqual(radius * 2 * 0.75)
+      expect(closestSelfApproach(points, radius)).toBeGreaterThanOrEqual(radius * 2 * 0.65)
     }
   })
 
   // Each stitch is settled against whatever row it's worked into, but a
   // turning chain only against rows worked into their own kind, so where
   // the stitch changes every row, a turn can press into the row it comes
-  // off by up to about two fifths of the yarn's width. Yarn squashes that
-  // much; what this guards against is a strand passing through another.
+  // off by up to about half the yarn's width. Yarn squashes that much;
+  // what this guards against is a strand passing through another.
   it("never passes the yarn through itself where rows of different stitches meet", () => {
     const radius = YARN_RADIUS_FRACTION
     for (const below of KINDS) {
@@ -129,7 +133,7 @@ describe("flatYarnPath", () => {
           { kind: above, count: 3 },
           { kind: below, count: 3 },
         ]
-        expect(closestSelfApproach(flatYarnPath(ORIGIN, 1, 3, rows), radius)).toBeGreaterThanOrEqual(radius * 2 * 0.55)
+        expect(closestSelfApproach(flatYarnPath(ORIGIN, 1, 3, rows), radius)).toBeGreaterThanOrEqual(radius * 2 * 0.5)
       }
     }
   })
@@ -161,6 +165,32 @@ describe("flatYarnPath", () => {
     // Adding a row keeps everything already made exactly where it was.
     const madeBeforeTail = one.length - flatEndTailPoints(kind)
     expect(two.slice(0, madeBeforeTail)).toEqual(one.slice(0, madeBeforeTail))
+  })
+
+  // Turning at every row flips which way the stitches face, so any lean
+  // in them would zigzag the piece from side to side; equal rows should
+  // instead stack straight up, each centered over the one below. (Before
+  // each stitch leaned to center itself they were off by a quarter to a
+  // half of a stitch width; what's left is where the head's legs angle
+  // into it.)
+  it.each(KINDS)("stacks rows of equal width straight up, not zigzagging (%s)", (kind) => {
+    const n = 4
+    const centers: number[] = []
+    for (let rows = 1; rows <= 5; rows++) {
+      const before = rows === 1 ? null : flatYarnPath(ORIGIN, 1, n, rowsOf(kind, Array(rows - 1).fill(n)))
+      const now = flatYarnPath(ORIGIN, 1, n, rowsOf(kind, Array(rows).fill(n)))
+      // just this row's stitches, without the turning chain before them
+      const turn = rows === 1 ? CHAIN_TURNS[kind] : TURNS[`${kind}>${kind}`]
+      const from = (before ? before.length - flatEndTailPoints(kind) : START_TAIL_POINTS + n * POINTS_PER_STITCH) + turn.length
+      const row = now.slice(from, now.length - flatEndTailPoints(kind))
+      // the whole stitches in the middle, not the first and last, which
+      // are only partly this row's
+      const shape = STITCH_SHAPES[kind]
+      const start = shape.stitch.length - shape.begin
+      const middle = row.slice(start, start + (n - 2) * shape.stitch.length)
+      centers.push(middle.reduce((sum, p) => sum + p.x, 0) / middle.length)
+    }
+    expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(0.12)
   })
 
   it("stacks taller stitches taller", () => {

@@ -19,6 +19,9 @@
 // and the next row's hole is at v = H, the stitch's height. A flat piece
 // turns at every row, so the rows above and below are this row rotated
 // half a turn about the vertical: (s, v, w) -> (0.95 - s, v +/- H, -w).
+// Everything is shaped upright, then leaned along the row
+// (src/stitchLean.ts) so every stitch's bottom and head center where the
+// turned rows' do, and a piece of equal rows stacks straight up.
 //
 // What a stitch's yarn does, in order (references: Wikimedia Commons
 // "Single Crochet Stitch (Highlighted Loops).png", and how-to guides for
@@ -45,6 +48,7 @@
 import { existsSync, writeFileSync } from "node:fs"
 import * as THREE from "three"
 import { CHAIN_STITCH } from "../src/chainStitch"
+import { LEAN, leanAt } from "../src/stitchLean"
 import { STITCH_HEIGHT } from "../src/types"
 
 type V3 = [number, number, number]
@@ -60,7 +64,10 @@ const ROW_SHIFT = 0.95
 // Row 1 is worked under the top strand of each chain loop. In row 1's
 // frame, chain loop k (x along the chain, y across its face) sits at
 // s = CHAIN_SHIFT - (x + k), v = y - CHAIN_DROP, w = z.
-const CHAIN_SHIFT = 0.9
+// (Row 1's bottom leans forward by LEAN like every row's, src/stitchLean.ts,
+// so the chain shifts with it.)
+const OLD_CHAIN_SHIFT = 0.9
+const CHAIN_SHIFT = OLD_CHAIN_SHIFT + LEAN
 const CHAIN_DROP = 0.2
 // Sample spacing along the yarn, about what single crochet has always
 // used (120 samples per stitch).
@@ -286,7 +293,10 @@ class Unit {
     this.kind = kind
     const spec = SPECS[kind]
     this.H = spec.height
-    const { controls, marks, wrapTop } = kind === "sc" ? { controls: SC_SEED, marks: SC_MARKS, wrapTop: 0 } : tallSeed(spec)
+    const seed = kind === "sc" ? { controls: SC_SEED, marks: SC_MARKS, wrapTop: 0 } : tallSeed(spec)
+    const { marks, wrapTop } = seed
+    // Seeds are placed upright, then leaned so the piece stacks straight.
+    const controls = seed.controls.map(([s, v, w]): V3 => [s + leanAt(spec.height, v), v, w])
     this.wrapTop = wrapTop
 
     // The seed curve, run over five stitches so the middle one blends into
@@ -616,7 +626,26 @@ const turned = (dv: number) => (p: V3): V3 => [-(1 - ROW_SHIFT) - p[0], p[1] + d
 // loop 0; the chain's later loops (toward the hook) are loops 1, 2...
 const chainLoop = (loop: number) => (p: V3): V3 => [CHAIN_SHIFT - (p[0] + loop), p[1] - CHAIN_DROP, p[2]]
 const turnHead = (u: Unit, place: (p: V3) => V3, snug = TURN_SNUG) =>
-  stitchRun(u, 0, u.headFrom, u.headTo, (p) => p).map(([s, v, w]) => place([TIP_S - (TIP_S - s) * snug - 1, v, w]))
+  stitchRun(u, 0, u.headFrom, u.headTo, (p) => p).map(([s, v, w]) => place([TIP_S - (TIP_S - (s - leanAt(u.H, v))) * snug - 1, v, w]))
+
+// The turning chains are hand-shaped upright, the way the stitches'
+// seeds are, against upright copies of the stitches they join; then the
+// whole shape is leaned to match. In the frame of the row a turn starts
+// from (of height `hu`), the lean is that row's below the next row's
+// hole, and above it the next row's, turned (`hx` high).
+const upright = (u: Unit): Unit => {
+  const c = u.clone()
+  for (let k = 0; k < c.S; k++) c.P[3 * k] -= leanAt(c.H, c.P[3 * k + 1])
+  return c
+}
+const turnLean = (hu: number, hx: number) => (v: number) => (v <= hu ? leanAt(hu, v) : -leanAt(hx, v - hu))
+// Row 1's turn, over the chain, which isn't a row with a head to lean
+// back: below row 1's post the chain is just shifted by LEAN with it.
+const chainTurnLean = (h: number) => {
+  const lean = turnLean(h, h)
+  return (v: number) => (v < 0.05 ? LEAN : lean(v))
+}
+const leaned = (lean: (v: number) => number) => ([s, v, w]: V3): V3 => [s + lean(v), v, w]
 const flat = (pts: V3[]) => pts.flat()
 const every = (n: number, offset = 0) => (_: unknown, i: number) => i % n === offset
 
@@ -841,6 +870,7 @@ function rowTurn(below: Kind, above: Kind): TurnResult {
   const HU = U.H
   const HX = X.H
   const spacing = U.segmentLength()
+  const U0 = upright(U)
   const before = [...whole(U, [-4, -3, -2], same(0)), ...stitchRun(U, -1, 0, U.legsTo, same(0))]
   const after = [...stitchRun(X, 0, X.begin, X.S - 1, turned(HU)), ...whole(X, [1, 2, 3], turned(HU))]
   const fixedPts = flat([
@@ -852,8 +882,8 @@ function rowTurn(below: Kind, above: Kind): TurnResult {
     ...stitchRun(U, -1, 0, U.legsTo, same(HU + HX)),
   ])
   const head = turnHead(X, turned(HU), SC_TURN_SNUG)
-  const legA = at(U.P, U.legATop)
-  const legB = at(U.P, U.legBTop)
+  const legA = at(U0.P, U.legATop)
+  const legB = at(U0.P, U.legBTop)
   let controls: V3[]
   if (below === "sc" && above === "sc") {
     // The shape single crochet's turn has always had.
@@ -866,11 +896,11 @@ function rowTurn(below: Kind, above: Kind): TurnResult {
     const twist = twistedLegs(outA, outB, head[0], head[head.length - 1], 5)
     controls = [
       // down behind from the last head, as if heading for another stitch
-      ...stitchRun(U, -1, U.legsTo + 2, U.S - 1, same(0)).filter(every(2)),
-      ...stitchRun(U, 0, 0, 1, same(0)),
+      ...stitchRun(U0, -1, U.legsTo + 2, U.S - 1, same(0)).filter(every(2)),
+      ...stitchRun(U0, 0, 0, 1, same(0)),
       // then up behind and through the last head instead, like a
       // stitch's head would
-      ...stitchRun(U, 0, U.riseFrom, U.legATop, same(0)).filter(every(2)),
+      ...stitchRun(U0, 0, U.riseFrom, U.legATop, same(0)).filter(every(2)),
       ...step.a,
       outA,
       ...twist.a,
@@ -878,7 +908,7 @@ function rowTurn(below: Kind, above: Kind): TurnResult {
       ...twist.b,
       outB,
       ...step.b,
-      ...stitchRun(U, 0, U.legBTop, U.legsTo, same(0)).filter(every(2, 1)),
+      ...stitchRun(U0, 0, U.legBTop, U.legsTo, same(0)).filter(every(2, 1)),
       // out under the last head's front loop, to go in under both its loops
       [0.05, 0.85, 0.35],
     ]
@@ -888,7 +918,7 @@ function rowTurn(below: Kind, above: Kind): TurnResult {
     // down behind from the last head, along behind toward where another
     // stitch would go, then up behind and through the last head
     const rise: V3[] = [
-      ...stitchRun(U, -1, U.legsTo + 2, U.S - 1, same(0)).filter(every(2)),
+      ...stitchRun(U0, -1, U.legsTo + 2, U.S - 1, same(0)).filter(every(2)),
       [0.12, vE, -0.6],
       [0.3, vE + 0.02, -0.58],
     ]
@@ -923,6 +953,7 @@ function rowTurn(below: Kind, above: Kind): TurnResult {
     }
     controls.push(...leadIn(X).map(turned(HU)))
   }
+  controls = controls.map(leaned(turnLean(HU, HX)))
   const P = sampleOpen(before, controls, after, spacing)
   // copies of this same turn two rows up and down, at this same end
   const copies = (Q: Pts) => {
@@ -955,7 +986,8 @@ function chainTurn(kind: Kind, rowTwoTurn: Pts | null): TurnResult {
     ...stitchRun(above, -1, 0, above.legsTo, rowTwoEnd),
     ...(rowTwoTurn ? Array.from({ length: rowTwoTurn.length / 3 }, (_, i) => rowTwoEnd(at(rowTwoTurn, i))) : []),
   ])
-  const hookLoop = chainLoop(1)
+  // the loop on the hook, upright
+  const hookLoop = (p: V3): V3 => [OLD_CHAIN_SHIFT - (p[0] + 1), p[1] - CHAIN_DROP, p[2]]
   const links = SPECS[kind].turnLinks
   // The head's height above single crochet's, which the hand-shaped
   // single crochet turn is stretched by.
@@ -995,6 +1027,7 @@ function chainTurn(kind: Kind, rowTwoTurn: Pts | null): TurnResult {
       ...leadIn(X),
     ]
   }
+  controls = controls.map(leaned(chainTurnLean(H)))
   // A standing chain packs its loops tight, so it's sampled a little more
   // finely, to keep a smooth curve through the samples from cutting
   // corners close to other strands.

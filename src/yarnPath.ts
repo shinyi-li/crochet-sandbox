@@ -1,4 +1,5 @@
 import { CHAIN_STITCH } from "./chainStitch"
+import { LEAN, leanAt } from "./stitchLean"
 import { CHAIN_TURNS, STITCH_SHAPES, TURNS } from "./stitchShapes"
 import type { WorkedStitch } from "./stitchShapes"
 
@@ -117,8 +118,13 @@ type Local = [number, number, number]
 // chain the same way, one loop at a time back along it, with chain loop
 // k's point (x, y, z) at s = CHAIN_SHIFT - (x + k), v = y - CHAIN_DROP.
 // scripts/relax-stitches.ts settles the stitch shapes against exactly these.
+// Every stitch leans a little (src/stitchLean.ts) so that its bottom and
+// head both sit midway, at s = ROW_SHIFT / 2, which the turned rows above
+// and below center on too: that's what keeps a piece of equal rows
+// stacking straight up instead of zigzagging from side to side. Row 1's
+// bottom leans with the rest, so the chain shifts by the same LEAN.
 export const ROW_SHIFT = 0.95
-export const CHAIN_SHIFT = 0.9
+export const CHAIN_SHIFT = 0.9 + LEAN
 export const CHAIN_DROP = 0.2
 
 // The working yarn after the last stitch: it carries on down behind the
@@ -136,7 +142,11 @@ const END_TAIL_LOCAL: Local[] = [
 ]
 const TAIL_RAISE = [0.85, 0.55, 0.25]
 const endTail = (height: number): Local[] =>
-  END_TAIL_LOCAL.map(([s, v, w], i) => [s, v + (height - 1) * (TAIL_RAISE[i] ?? 0), w])
+  END_TAIL_LOCAL.map(([s, v, w], i) => {
+    const raised = v + (height - 1) * (TAIL_RAISE[i] ?? 0)
+    // (hanging below the row it keeps the post's lean, not the row below's)
+    return [s + leanAt(height, Math.max(raised, 0.05)), raised, w]
+  })
 
 // How many points of a flat piece's strand come after its last stitch:
 // the rest of that stitch's path down behind, then the tail.
