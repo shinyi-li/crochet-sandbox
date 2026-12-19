@@ -1,7 +1,7 @@
 import type { RowResult } from "./evaluate"
 import type { Row } from "./types"
 import { SCENE_UNITS_PER_INCH, STITCHES_PER_INCH_ASSUMED } from "./profile"
-import { chainYarnPath } from "./yarnPath"
+import { chainYarnPath, flatScYarnPath } from "./yarnPath"
 import type { Vec3 } from "./yarnPath"
 
 export type { Vec3 }
@@ -117,6 +117,37 @@ function flatRowLayout(results: RowResult[]): FlatRow[] {
   return rows
 }
 
+function isPlainScRow(row: Row): boolean {
+  return row.blocks.length > 0 && row.blocks.every((b) => b.stitch === "sc" && b.into === 1 && b.out === 1)
+}
+
+// How much of a flat piece is drawn as one continuous strand of yarn:
+// its starting chain, plus the plain single crochet rows that follow it,
+// which is everything modeled stitch by stitch so far. Every one of those
+// rows is as wide as the chain, except that the last may still be part
+// way across: a row being built stitch by stitch. Rows past that fall
+// back to placeholder loops and posts.
+interface FlatYarnPlan {
+  stitches: number
+  rowCounts: number[]
+}
+
+function flatYarnPlan(layout: FlatRow[]): FlatYarnPlan | null {
+  const startsWithChain = layout.length > 0 && layout[0].rowIndex < 0
+  const worked = startsWithChain ? layout.slice(1) : layout
+  if (worked.length === 0) return null
+  const stitches = startsWithChain ? layout[0].result.stitchCount : worked[0].result.stitchCount
+  const rowCounts: number[] = []
+  for (const { result } of worked) {
+    const count = result.stitchCount
+    if (!isPlainScRow(result.row) || count > stitches) break
+    rowCounts.push(count)
+    if (count < stitches) break
+  }
+  if (rowCounts.length === 0) return null
+  return { stitches, rowCounts }
+}
+
 function rowWidth(stitchCount: number): number {
   return (stitchCount / STITCHES_PER_INCH_ASSUMED) * SCENE_UNITS_PER_INCH
 }
@@ -124,9 +155,13 @@ function rowWidth(stitchCount: number): number {
 export function flatStitchPlacements(results: RowResult[]): StitchPlacement[] {
   const placements: StitchPlacement[] = []
   let prevY = -stitchSpacing()
+  const layout = flatRowLayout(results)
+  const plan = flatYarnPlan(layout)
+  const firstWorked = layout.findIndex((l) => l.rowIndex >= 0)
 
-  for (const { result: r, rowIndex, centerY } of flatRowLayout(results)) {
-    if (!isChainRow(r.row)) {
+  layout.forEach(({ result: r, rowIndex, centerY }, i) => {
+    const inYarn = plan !== null && i >= firstWorked && i < firstWorked + plan.rowCounts.length
+    if (!isChainRow(r.row) && !inYarn) {
       const width = rowWidth(r.stitchCount)
       const stitchWidth = width / r.stitchCount
       // Same brick nesting as the round case, just a sideways half-stitch
@@ -143,7 +178,7 @@ export function flatStitchPlacements(results: RowResult[]): StitchPlacement[] {
       }
     }
     prevY = centerY
-  }
+  })
   return placements
 }
 
@@ -159,16 +194,28 @@ function chainAt(centerY: number, stitchCount: number): Vec3[] {
 // starting chain row 1 is worked into when the piece doesn't begin with
 // chains of its own, sized one-to-one with row 1, the ordinary
 // assumption for a straight-edged piece.
+//
+// When single crochet rows follow that chain, they're the same strand:
+// the chain and those rows come back as one path, built stitch by stitch
+// from where the chain left off, turning at the end of each row.
 export function flatChainPaths(results: RowResult[]): Vec3[][] {
   const layout = flatRowLayout(results)
   if (layout.length === 0) return []
 
   const paths: Vec3[][] = []
+  const plan = flatYarnPlan(layout)
   const first = layout[0].result
-  if (!isChainRow(first.row)) paths.push(chainAt(-stitchSpacing(), first.stitchCount))
-  for (const { result, centerY } of layout) {
-    if (isChainRow(result.row)) paths.push(chainAt(centerY, result.stitchCount))
+  if (plan) {
+    const width = rowWidth(plan.stitches)
+    paths.push(flatScYarnPath({ x: -width / 2, y: -stitchSpacing(), z: 0 }, stitchSpacing(), plan.stitches, plan.rowCounts))
+  } else if (!isChainRow(first.row)) {
+    paths.push(chainAt(-stitchSpacing(), first.stitchCount))
   }
+  layout.forEach(({ result, centerY }, i) => {
+    if (!isChainRow(result.row)) return
+    if (i === 0 && plan) return
+    paths.push(chainAt(centerY, result.stitchCount))
+  })
   return paths
 }
 

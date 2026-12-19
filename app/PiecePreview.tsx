@@ -207,6 +207,11 @@ function YarnStrand({ points, front }: { points: Vec3[]; front: Vec3 }) {
   const geometry = useMemo(() => {
     if (points.length < 2) return null
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(p.x, p.y, p.z)))
+    // Even spacing along the tube needs an arc length table finer than
+    // three.js's default of 200 steps, which on a whole piece's strand
+    // would bunch the tube's rings in some places and stretch them out
+    // in others.
+    curve.arcLengthDivisions = points.length * 8
     const segments = points.length * 4
     return yarnTubeGeometry(curve, segments, radius, new THREE.Vector3(front.x, front.y, front.z))
   }, [points, radius, front])

@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest"
 import {
   chainYarnPath,
   END_TAIL_POINTS,
+  flatScYarnPath,
+  SC_END_TAIL_POINTS,
   POINTS_PER_STITCH,
   START_TAIL_POINTS,
   YARN_RADIUS_FRACTION,
@@ -20,6 +22,7 @@ const ORIGIN = { x: 0, y: 0, z: 0 }
 // strands touching.
 function closestSelfApproach(points: { x: number; y: number; z: number }[], radius: number): number {
   const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(p.x, p.y, p.z)))
+  curve.arcLengthDivisions = points.length * 8
   const samples = curve.getSpacedPoints(points.length * 4)
   const step = curve.getLength() / (samples.length - 1)
   const skip = Math.ceil((Math.PI * radius) / step)
@@ -90,5 +93,65 @@ describe("chainYarnPath", () => {
     expect(moved[20].x - atOrigin[20].x).toBeCloseTo(2, 10)
     expect(moved[20].y - atOrigin[20].y).toBeCloseTo(3, 10)
     expect(moved[20].z - atOrigin[20].z).toBeCloseTo(-1, 10)
+  })
+})
+
+describe("flatScYarnPath", () => {
+  // Row 1 squeezes under the chain's top strands tighter than anywhere
+  // else, enough that real yarn would squash a little there, so this
+  // allows a little overlap; a strand passing through another would show
+  // as a near-zero approach instead.
+  it("never passes the yarn through itself, across rows and turns", () => {
+    const radius = YARN_RADIUS_FRACTION
+    for (const rows of [[4], [4, 4, 4], [4, 4, 2], [1, 1]]) {
+      const n = Math.max(...rows)
+      const points = flatScYarnPath(ORIGIN, 1, n, rows)
+      expect(closestSelfApproach(points, radius)).toBeGreaterThanOrEqual(radius * 2 * 0.75)
+    }
+  })
+
+  it("is one unbroken strand, with no jumps between stitches, rows or turns", () => {
+    const points = flatScYarnPath(ORIGIN, 1, 5, [5, 5, 3])
+    // The loose tails at either end are drawn with sparser points.
+    for (let i = START_TAIL_POINTS + 1; i < points.length - SC_END_TAIL_POINTS; i++) {
+      const p = points[i - 1]
+      const q = points[i]
+      expect(Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z)).toBeLessThan(0.4)
+    }
+  })
+
+  it("starts with the same chain a chain on its own would be", () => {
+    const chain = chainYarnPath(ORIGIN, ALONG, FACE, 4, 1)
+    const worked = flatScYarnPath(ORIGIN, 1, 4, [4])
+    const chainPart = START_TAIL_POINTS + 4 * POINTS_PER_STITCH
+    expect(worked.slice(0, chainPart)).toEqual(chain.slice(0, chainPart))
+  })
+
+  it("builds each row on top of the last, finishing where the last stitch made is", () => {
+    const one = flatScYarnPath(ORIGIN, 1, 4, [4])
+    const two = flatScYarnPath(ORIGIN, 1, 4, [4, 4])
+    const top = (pts: typeof one) => Math.max(...pts.map((p) => p.y))
+    expect(top(two)).toBeGreaterThan(top(one) + 0.8)
+    // Adding a row keeps everything already made exactly where it was.
+    const madeBeforeTail = one.length - SC_END_TAIL_POINTS
+    expect(two.slice(0, madeBeforeTail)).toEqual(one.slice(0, madeBeforeTail))
+  })
+
+  it("works row 1 back along the chain and row 2 back the other way", () => {
+    const rowEndX = (rows: number[]) => {
+      const pts = flatScYarnPath(ORIGIN, 1, 6, rows)
+      return pts[pts.length - SC_END_TAIL_POINTS - 1].x
+    }
+    // Row 1 ends near the chain's starting end, row 2 near its far end.
+    expect(rowEndX([6])).toBeLessThan(1.5)
+    expect(rowEndX([6, 6])).toBeGreaterThan(4.5)
+  })
+
+  it("draws a row in progress only as far as it has been made", () => {
+    const partial = flatScYarnPath(ORIGIN, 1, 6, [6, 2])
+    const full = flatScYarnPath(ORIGIN, 1, 6, [6, 6])
+    expect(partial.length).toBeLessThan(full.length)
+    const made = partial.length - SC_END_TAIL_POINTS
+    expect(partial.slice(0, made)).toEqual(full.slice(0, made))
   })
 })
