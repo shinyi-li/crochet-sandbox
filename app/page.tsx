@@ -5,6 +5,8 @@ import { useRef, useState } from "react"
 import { evaluatePiece } from "../src/evaluate"
 import { makeBlock, sameBlockKind } from "../src/types"
 import type { Block, Construction, Piece, Row, Shape, StitchType } from "../src/types"
+import { DeskNook, RoomDecor } from "./RoomDecor"
+import { useTheme } from "./theme"
 
 // react-three-fiber touches browser-only internals that break Next's
 // server-side prerendering pass, even inside a "use client" component, so
@@ -61,6 +63,8 @@ export default function Home() {
     activeRowIdRef.current = id
     setActiveRowIdState(id)
   }
+
+  const [theme, toggleTheme] = useTheme()
 
   const results = evaluatePiece(piece)
   const widest = results.length > 0 ? Math.max(...results.map((r) => r.stitchCount)) : 0
@@ -157,9 +161,16 @@ export default function Home() {
   }
 
   return (
+    <>
+    <RoomDecor />
     <main className="page">
-      <h1>Crochet sandbox</h1>
-      <p className="subtitle">Tap in stitches, build it up row by row, and see what you get. No set pattern needed.</p>
+      <header className="room-header">
+        <div>
+          <h1>Crochet sandbox</h1>
+          <p className="subtitle">Tap in stitches, build it up row by row, and see what you get. No set pattern needed.</p>
+        </div>
+        <DeskNook theme={theme} onToggle={toggleTheme} />
+      </header>
 
       <div className="layout">
       <div className="editor-column">
@@ -324,10 +335,11 @@ export default function Home() {
       </div>
 
       <div className="preview-column">
-        <PiecePreview results={results} construction={piece.construction} />
+        <PiecePreview results={results} construction={piece.construction} night={theme === "night"} />
         <p className="preview-hint">Drag to rotate. This is a stylized guess at proportions, not a measured pattern.</p>
       </div>
       </div>
     </main>
+    </>
   )
 }

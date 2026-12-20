@@ -267,7 +267,33 @@ function CameraRig({ extent, bottom }: { extent: { across: number; height: numbe
   return <OrbitControls ref={controlsRef} enablePan={false} minDistance={0.3} />
 }
 
-export function PiecePreview({ results, construction }: { results: RowResult[]; construction: Construction }) {
+// Day is soft window light; night is the desk lamp: one warm key light
+// from above the front, with a dim mossy fill so the shadows stay green.
+function RoomLights({ night }: { night: boolean }) {
+  return night ? (
+    <>
+      <ambientLight intensity={0.28} color="#b9c9a8" />
+      <directionalLight position={[1.5, 5, 3]} intensity={1.6} color="#ffd29a" />
+      <directionalLight position={[-3, 1.5, -2]} intensity={0.25} color="#7fa38a" />
+    </>
+  ) : (
+    <>
+      <ambientLight intensity={0.7} color="#fffaf0" />
+      <directionalLight position={[3, 5, 2]} intensity={0.9} color="#fff6e4" />
+      <directionalLight position={[-3, 2, -2]} intensity={0.3} color="#e4eed8" />
+    </>
+  )
+}
+
+export function PiecePreview({
+  results,
+  construction,
+  night = false,
+}: {
+  results: RowResult[]
+  construction: Construction
+  night?: boolean
+}) {
   const extent = useMemo(() => pieceExtent(results, construction), [results, construction])
   const placements = useMemo(
     () => (construction === "round" ? roundStitchPlacements(results) : flatStitchPlacements(results)),
@@ -278,9 +304,7 @@ export function PiecePreview({ results, construction }: { results: RowResult[]; 
   return (
     <div className="preview-canvas">
       <Canvas camera={{ fov: 45 }}>
-        <ambientLight intensity={0.7} />
-        <directionalLight position={[3, 5, 2]} intensity={0.9} />
-        <directionalLight position={[-3, 2, -2]} intensity={0.3} />
+        <RoomLights night={night} />
         <StitchLoops placements={placements} />
         <Posts placements={placements} />
         {chainPaths.map((points, i) => (

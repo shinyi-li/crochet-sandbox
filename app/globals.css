@@ -2,37 +2,151 @@
   --heading-font-stack: var(--font-heading), system-ui, sans-serif;
   --body-font-stack: var(--font-body), system-ui, sans-serif;
 
-  --bg: #fbf0dc;
-  --surface: #fffcf5;
-  --text: #3a2e22;
-  --text-muted: #8a7a64;
-  --border: #eddfc4;
+  /* Day: a sunny sage bedroom with cream linen cards. */
+  --bg: #e1e9d2;
+  --wallpaper-opacity: 0.16;
+  --surface: #fbf9f0;
+  --text: #2e3a28;
+  --text-muted: #6c7b60;
+  --border: #d3ddc2;
 
-  --accent: #e0714e;
-  --accent-hover: #c65d3b;
-  --accent-soft: #fbe2d7;
+  --accent: #5d8a4c;
+  --accent-hover: #4b743d;
+  --accent-soft: #dfe9d0;
+  --on-accent: #fbf9f0;
 
-  --warning: #a85a2e;
-  --warning-soft: #fbe4d6;
-  --warning-border: #f0c6a3;
+  --warning: #92542d;
+  --warning-soft: #f6e6d6;
+  --warning-border: #eac8aa;
 
-  --ch: #8d8270;
-  --sc: #bc6b43;
-  --hdc: #c99a2a;
-  --dc: #7e9b6e;
-  --tr: #a3607c;
+  /* Stitch chips: a garden palette, still easy to tell apart. */
+  --ch: #d9cca9;
+  --sc: #6c9156;
+  --hdc: #c2963a;
+  --dc: #4b8b82;
+  --tr: #b2617a;
+
+  --canvas-bg: #fbf9f0;
+  --canvas-glow: transparent;
+
+  /* Room decor. */
+  --wood: #b98b5d;
+  --wood-dark: #936c46;
+  --pot: #c57b56;
+  --pot-rim: #b0694a;
+  --leaf-1: #6e9a54;
+  --leaf-2: #4d7a3c;
+  --leaf-vein: rgba(255, 255, 255, 0.35);
+  --stem: #5b7f45;
+  --yarn-ball: #d98b5f;
+  --yarn-line: #b86b45;
+  --hook: #c9a46a;
+  --lamp-metal: #73806a;
+  --lamp-metal-dark: #5c6855;
+  --shade: #f1e5c4;
+  --shade-trim: #d6c497;
+  --bulb-lamp: #e9e1c8;
+  --cord: #9c8a6a;
+  --cord-bead: #b59a6a;
+  --beam: #ffd890;
+  --wire: #7f8f6f;
+  --bulb-cap: #8c9a7f;
+  --bulb-off: #f5eed8;
+  --bulb-glow: #ffe2a0;
+  --page-glow: rgba(255, 196, 110, 0);
+}
+
+/* Night: the same room after dark, lit by the desk lamp and fairy lights. */
+:root[data-theme="night"] {
+  color-scheme: dark;
+
+  --bg: #1b251c;
+  --wallpaper-opacity: 0.07;
+  --surface: #243024;
+  --text: #e9eedd;
+  --text-muted: #a2b195;
+  --border: #354535;
+
+  --accent: #e2b35e;
+  --accent-hover: #efc474;
+  --accent-soft: #3a3a26;
+  --on-accent: #2a2414;
+
+  --warning: #f0c08a;
+  --warning-soft: #392d20;
+  --warning-border: #5d4530;
+
+  --ch: #cbbd98;
+
+  --canvas-bg: #1f2a20;
+  --canvas-glow: rgba(255, 200, 120, 0.13);
+
+  --wood: #6e5236;
+  --wood-dark: #4d3926;
+  --pot: #8e593e;
+  --pot-rim: #7c4c35;
+  --leaf-1: #4e7540;
+  --leaf-2: #3a5b30;
+  --leaf-vein: rgba(255, 255, 255, 0.18);
+  --stem: #45633a;
+  --yarn-ball: #c47a52;
+  --yarn-line: #9b5b3b;
+  --hook: #b8945c;
+  --lamp-metal: #8b987f;
+  --lamp-metal-dark: #6c785f;
+  --shade: #ffdf9c;
+  --shade-trim: #f3c873;
+  --bulb-lamp: #fff3c8;
+  --cord: #cbb27f;
+  --cord-bead: #e2c385;
+  --wire: #4b5a44;
+  --bulb-cap: #5d6b55;
+  --bulb-off: #ffe7a6;
+  --page-glow: rgba(255, 196, 110, 0.2);
 }
 
 * {
   box-sizing: border-box;
 }
 
+/* Hanging decor can poke past the page edges; clip it. "clip" (unlike
+   "hidden") makes no scroll container, so the sticky preview still works. */
+html {
+  overflow-x: clip;
+}
+
 body {
   margin: 0;
+  position: relative;
   background: var(--bg);
   color: var(--text);
   font-family: var(--body-font-stack);
   line-height: 1.5;
+  transition: background-color 0.6s ease, color 0.4s ease;
+}
+
+/* Leafy sprig wallpaper, faint enough to read as texture. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  opacity: var(--wallpaper-opacity);
+  transition: opacity 0.6s ease;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cg fill='none' stroke='%2378996a' stroke-width='1.4' stroke-linecap='round'%3E%3Cpath d='M20 34 C 24 26, 24 18, 20 10'/%3E%3Cpath d='M21 26 C 26 24, 29 20, 29 16 C 25 17, 22 21, 21 26 Z' fill='%2378996a'/%3E%3Cpath d='M21 19 C 16 18, 13 14, 13 10 C 17 11, 20 15, 21 19 Z' fill='%2378996a'/%3E%3Cpath d='M68 82 C 72 74, 72 66, 68 58'/%3E%3Cpath d='M69 74 C 74 72, 77 68, 77 64 C 73 65, 70 69, 69 74 Z' fill='%2378996a'/%3E%3Cpath d='M69 67 C 64 66, 61 62, 61 58 C 65 59, 68 63, 69 67 Z' fill='%2378996a'/%3E%3C/g%3E%3Ccircle cx='70' cy='22' r='1.6' fill='%2378996a'/%3E%3Ccircle cx='24' cy='72' r='1.6' fill='%2378996a'/%3E%3C/svg%3E");
+}
+
+:root[data-theme="night"] body::before {
+  filter: brightness(1.8);
+}
+
+.card,
+.row-strip,
+.preview-canvas,
+.toggle-group,
+.row-count {
+  transition: background-color 0.5s ease, border-color 0.5s ease, color 0.4s ease;
 }
 
 h1 {
@@ -45,7 +159,7 @@ h1 {
 .page {
   max-width: 1100px;
   margin: 0 auto;
-  padding: 3rem 1.25rem 4rem;
+  padding: 4.5rem 1.25rem 4rem;
 }
 
 .layout {
@@ -70,7 +184,7 @@ h1 {
 .preview-canvas {
   width: 100%;
   height: 420px;
-  background: var(--surface);
+  background: radial-gradient(ellipse at 60% -10%, var(--canvas-glow), transparent 70%), var(--canvas-bg);
   border: 1px solid var(--border);
   border-radius: 18px;
   overflow: hidden;
@@ -85,6 +199,235 @@ h1 {
 .subtitle {
   color: var(--text-muted);
   margin: 0.6rem 0 2rem;
+  max-width: 34rem;
+}
+
+/* ---- The room ---------------------------------------------------- */
+
+.room-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.desk-nook {
+  position: relative;
+  width: 300px;
+  margin: -3rem 0 -0.75rem auto;
+  flex-shrink: 0;
+}
+
+.desk-nook-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+/* Warm light spilling from the lamp onto the wall around it. Drawn as a
+   background on a full-width layer, so it can never widen the page (a big
+   glow element did, on phones). The gradient's center tracks where the
+   lamp sits: near the right edge of the 1100px content column. */
+.lamp-glow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 1200px;
+  pointer-events: none;
+  z-index: -1;
+  --lamp-x: calc(50% + min(550px, 50%) - 6.5rem);
+  --lamp-y: 7rem;
+  background: radial-gradient(circle 600px at var(--lamp-x) var(--lamp-y), var(--page-glow), transparent);
+  transition: background 0.6s ease;
+}
+
+@media (max-width: 760px) {
+  .lamp-glow {
+    --lamp-y: 13rem;
+  }
+}
+
+.lamp {
+  cursor: pointer;
+  outline: none;
+}
+
+.lamp:focus-visible .lamp-shade {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.lamp-shade {
+  fill: var(--shade);
+  transition: fill 0.4s ease, filter 0.4s ease;
+}
+
+.lamp-bulb {
+  fill: var(--bulb-lamp);
+  transition: fill 0.4s ease;
+}
+
+.lamp-beam {
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+
+:root[data-theme="night"] .lamp-beam {
+  opacity: 1;
+}
+
+:root[data-theme="night"] .lamp-shade,
+:root[data-theme="night"] .lamp-bulb {
+  filter: drop-shadow(0 0 6px rgba(255, 205, 120, 0.9));
+}
+
+.cord {
+  transform-origin: 188px 80px;
+  transform-box: view-box;
+  transition: transform 0.2s ease;
+}
+
+.lamp:hover .cord {
+  animation: cord-swing 1.4s ease-in-out infinite;
+}
+
+.cord.pulled,
+.lamp:hover .cord.pulled {
+  animation: none;
+  transform: translateY(7px);
+}
+
+@keyframes cord-swing {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  30% {
+    transform: rotate(9deg);
+  }
+  70% {
+    transform: rotate(-7deg);
+  }
+}
+
+.fairy-lights {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 90px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.fairy-lights .bulb {
+  fill: var(--bulb-off);
+  transition: fill 0.5s ease;
+}
+
+.fairy-lights .bulb-glow {
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+
+:root[data-theme="night"] .fairy-lights .bulb-glow {
+  opacity: 1;
+  animation: twinkle 3s ease-in-out infinite;
+}
+
+:root[data-theme="night"] .fairy-lights .bulb {
+  animation: twinkle-bulb 3s ease-in-out infinite;
+}
+
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes twinkle-bulb {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+
+.hanging-vine {
+  position: absolute;
+  top: 0;
+  width: 110px;
+  height: 320px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.hanging-vine-left {
+  left: max(0.5rem, calc(50% - 550px - 120px));
+}
+
+.hanging-vine-right {
+  right: max(0.5rem, calc(50% - 550px - 120px));
+  transform: scaleX(-1);
+}
+
+/* Only where there's empty wall beside the content. */
+@media (max-width: 1340px) {
+  .hanging-vine {
+    display: none;
+  }
+}
+
+.sway {
+  transform-origin: 50px 0;
+  transform-box: view-box;
+  animation: sway 7s ease-in-out infinite;
+}
+
+.sway-slow {
+  transform-origin: 52px 110px;
+  transform-box: view-box;
+  animation: sway 9s ease-in-out infinite;
+}
+
+.hanging-vine-right .sway {
+  animation-delay: -3s;
+}
+
+@keyframes sway {
+  0%,
+  100% {
+    transform: rotate(-1.6deg);
+  }
+  50% {
+    transform: rotate(1.6deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sway,
+  .sway-slow,
+  .lamp:hover .cord,
+  :root[data-theme="night"] .fairy-lights .bulb,
+  :root[data-theme="night"] .fairy-lights .bulb-glow {
+    animation: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .desk-nook {
+    width: 180px;
+    margin-top: -1.5rem;
+  }
 }
 
 .card {
@@ -127,7 +470,7 @@ h1 {
 
 .toggle.active {
   background: var(--accent);
-  color: #fff8f3;
+  color: var(--on-accent);
 }
 
 .palette {
@@ -179,6 +522,11 @@ h1 {
 .stitch-ch {
   background: var(--ch);
 }
+/* Oat is light in both themes, so chain chips get dark text. */
+.chip-button.stitch-ch,
+.chip.stitch-ch {
+  color: #3b3424;
+}
 .stitch-sc {
   background: var(--sc);
 }
@@ -210,6 +558,10 @@ h1 {
 
 .row-strip.active {
   border-color: var(--accent);
+}
+
+:root[data-theme="night"] .row-strip.active {
+  box-shadow: 0 0 0 4px rgba(226, 179, 94, 0.12);
 }
 
 .row-header {
@@ -313,8 +665,8 @@ button.chip-label:hover {
   width: 3.2em;
   border-radius: 7px;
   padding: 0.15rem 0.35rem;
-  background: #fff8f3;
-  color: var(--text);
+  background: #fbf9f0;
+  color: #2e3a28;
   outline: 2px solid rgba(255, 255, 255, 0.7);
   -moz-appearance: textfield;
 }
@@ -363,7 +715,7 @@ button.chip-label:hover {
   border: none;
   border-radius: 999px;
   background: var(--accent);
-  color: #fff8f3;
+  color: var(--on-accent);
   cursor: pointer;
   transition: background 0.15s ease, transform 0.05s ease;
 }
