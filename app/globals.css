@@ -4,7 +4,6 @@
 
   /* Day: a sunny sage bedroom with cream linen cards. */
   --bg: #e1e9d2;
-  --wallpaper-opacity: 0.16;
   --surface: #fbf9f0;
   --text: #2e3a28;
   --text-muted: #6c7b60;
@@ -49,11 +48,50 @@
   --cord: #9c8a6a;
   --cord-bead: #b59a6a;
   --beam: #ffd890;
-  --wire: #7f8f6f;
-  --bulb-cap: #8c9a7f;
-  --bulb-off: #f5eed8;
+  --bulb-off: #f8ebc0;
   --bulb-glow: #ffe2a0;
   --page-glow: rgba(255, 196, 110, 0);
+
+  --fl-wire: #a98a62;
+  --book-1: #8ea679;
+  --book-2: #c98d8b;
+  --book-3: #e3d09f;
+  --book-line: rgba(0, 0, 0, 0.12);
+  --mug: #f3ead6;
+  --tea: #9a6a3c;
+  --tea-tag: #e2b35e;
+  --steam: rgba(255, 255, 255, 0.85);
+  --yarn-ball-2: #9cb38a;
+  --yarn-line-2: #7a9767;
+  --paper: #fbf7ec;
+  --paper-edge: #ddd5c0;
+  --ink: #3b3a30;
+  --twine: #b39a72;
+  --photo-bg-1: #efe6d2;
+  --photo-bg-2: #dbe6cf;
+  --bear: #c99464;
+  --bear-snout: #ecd3b0;
+  --yarn-line-sc: #557a46;
+  --yarn-line-ch: #b9aa83;
+  --yarn-line-tr: #934f68;
+  --wicker: #c9a26e;
+  --wicker-dark: #a5804f;
+  --floor-shadow: rgba(40, 55, 30, 0.13);
+  --cat: #d9955a;
+  --cat-stripe: #bd7642;
+  --cat-light: #f2d6b3;
+  --cat-inner: #eaa597;
+  --cat-dark: #5e4029;
+  --cat-nose: #d47f74;
+  --pot-2: #efe9dc;
+  --pot-2-rim: #e1d8c4;
+  --pot-2-band: #9cb38a;
+  --jar: rgba(206, 160, 100, 0.55);
+  --jar-rim: #c4a26e;
+  --wax: #f6ecd6;
+  --flame: #ffc65c;
+  /* How much the wall props dim when the room goes dark. */
+  --prop-dim: none;
 }
 
 /* Night: the same room after dark, lit by the desk lamp and fairy lights. */
@@ -61,7 +99,6 @@
   color-scheme: dark;
 
   --bg: #1b251c;
-  --wallpaper-opacity: 0.07;
   --surface: #243024;
   --text: #e9eedd;
   --text-muted: #a2b195;
@@ -99,10 +136,20 @@
   --bulb-lamp: #fff3c8;
   --cord: #cbb27f;
   --cord-bead: #e2c385;
-  --wire: #4b5a44;
-  --bulb-cap: #5d6b55;
-  --bulb-off: #ffe7a6;
+  --bulb-off: #fff2c6;
   --page-glow: rgba(255, 196, 110, 0.2);
+
+  --fl-wire: #6e5a40;
+  --book-1: #5f7451;
+  --book-2: #94625f;
+  --book-3: #b8a476;
+  --mug: #d8cdb5;
+  --tea: #6e4a2a;
+  --steam: rgba(255, 236, 200, 0.55);
+  --yarn-ball-2: #6e8660;
+  --yarn-line-2: #55694a;
+  --floor-shadow: rgba(0, 0, 0, 0.28);
+  --prop-dim: brightness(0.68) saturate(0.85);
 }
 
 * {
@@ -123,22 +170,6 @@ body {
   font-family: var(--body-font-stack);
   line-height: 1.5;
   transition: background-color 0.6s ease, color 0.4s ease;
-}
-
-/* Leafy sprig wallpaper, faint enough to read as texture. */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -2;
-  pointer-events: none;
-  opacity: var(--wallpaper-opacity);
-  transition: opacity 0.6s ease;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cg fill='none' stroke='%2378996a' stroke-width='1.4' stroke-linecap='round'%3E%3Cpath d='M20 34 C 24 26, 24 18, 20 10'/%3E%3Cpath d='M21 26 C 26 24, 29 20, 29 16 C 25 17, 22 21, 21 26 Z' fill='%2378996a'/%3E%3Cpath d='M21 19 C 16 18, 13 14, 13 10 C 17 11, 20 15, 21 19 Z' fill='%2378996a'/%3E%3Cpath d='M68 82 C 72 74, 72 66, 68 58'/%3E%3Cpath d='M69 74 C 74 72, 77 68, 77 64 C 73 65, 70 69, 69 74 Z' fill='%2378996a'/%3E%3Cpath d='M69 67 C 64 66, 61 62, 61 58 C 65 59, 68 63, 69 67 Z' fill='%2378996a'/%3E%3C/g%3E%3Ccircle cx='70' cy='22' r='1.6' fill='%2378996a'/%3E%3Ccircle cx='24' cy='72' r='1.6' fill='%2378996a'/%3E%3C/svg%3E");
-}
-
-:root[data-theme="night"] body::before {
-  filter: brightness(1.8);
 }
 
 .card,
@@ -214,7 +245,8 @@ h1 {
 
 .desk-nook {
   position: relative;
-  width: 300px;
+  width: 390px;
+  max-width: 100%;
   margin: -3rem 0 -0.75rem auto;
   flex-shrink: 0;
 }
@@ -318,28 +350,33 @@ h1 {
   top: 0;
   left: 0;
   width: 100%;
-  height: 90px;
+  height: 110px;
   pointer-events: none;
   z-index: 1;
 }
 
-.fairy-lights .bulb {
-  fill: var(--bulb-off);
-  transition: fill 0.5s ease;
+.fl-wire {
+  stroke: var(--fl-wire);
+  stroke-width: 0.6;
+  opacity: 0.55;
 }
 
-.fairy-lights .bulb-glow {
-  opacity: 0;
+.fl-dot {
+  fill: var(--bulb-off);
+}
+
+/* By day the LEDs are on but faint against the window light. */
+.fl-glow {
+  opacity: 0.18;
   transition: opacity 0.6s ease;
 }
 
-:root[data-theme="night"] .fairy-lights .bulb-glow {
-  opacity: 1;
+:root[data-theme="night"] .fl-glow {
   animation: twinkle 3s ease-in-out infinite;
 }
 
-:root[data-theme="night"] .fairy-lights .bulb {
-  animation: twinkle-bulb 3s ease-in-out infinite;
+:root[data-theme="night"] .fl-dot {
+  animation: twinkle-dot 3s ease-in-out infinite;
 }
 
 @keyframes twinkle {
@@ -348,17 +385,246 @@ h1 {
     opacity: 1;
   }
   50% {
-    opacity: 0.35;
+    opacity: 0.3;
   }
 }
 
-@keyframes twinkle-bulb {
+@keyframes twinkle-dot {
   0%,
   100% {
     opacity: 1;
   }
   50% {
-    opacity: 0.7;
+    opacity: 0.55;
+  }
+}
+
+.fairy-curtain {
+  position: absolute;
+  top: 0;
+  width: 130px;
+  height: 480px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.fairy-curtain-left {
+  left: max(0rem, calc(50% - 550px - 150px));
+}
+
+.fairy-curtain-right {
+  right: max(0rem, calc(50% - 550px - 150px));
+}
+
+/* ---- Props on the walls and floor --------------------------------- */
+
+/* Side props are sized to the empty wall beside the 1100px content
+   column and centered in it. */
+.wall-clock,
+.polaroids,
+.corner-prop {
+  --side: calc(50vw - 550px);
+  pointer-events: none;
+  z-index: 0;
+  filter: var(--prop-dim);
+  transition: filter 0.6s ease;
+}
+
+.wall-clock {
+  --w: min(92px, calc(var(--side) - 50px));
+  position: absolute;
+  top: 330px;
+  width: var(--w);
+  left: calc((var(--side) - var(--w)) / 2);
+}
+
+.polaroids {
+  --w: min(170px, calc(var(--side) - 16px));
+  position: absolute;
+  top: 330px;
+  width: var(--w);
+  right: calc((var(--side) - var(--w)) / 2);
+}
+
+.corner-prop {
+  --w: min(210px, calc(var(--side) - 24px));
+  position: fixed;
+  bottom: 0.5rem;
+  width: var(--w);
+}
+
+.corner-left {
+  left: calc((var(--side) - var(--w)) / 2);
+}
+
+.corner-right {
+  right: calc((var(--side) - var(--w)) / 2);
+}
+
+.corner-prop svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* The candle is a light source, so it never dims; the rest of its
+   picture does. */
+.corner-prop:has(.plant-candle),
+.room-floor .plant-candle {
+  filter: none;
+}
+
+.plant-candle > :not(.candle),
+.plant-candle .candle > :not(.candle-flame, .candle-glow) {
+  filter: var(--prop-dim);
+  transition: filter 0.6s ease;
+}
+
+.room-floor {
+  display: none;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1rem;
+  margin-top: 2.5rem;
+  padding: 0 0.5rem;
+  border-bottom: 7px solid var(--wood);
+  border-radius: 0 0 4px 4px;
+}
+
+.room-floor svg {
+  height: 130px;
+  width: auto;
+}
+
+.room-floor .yarn-basket {
+  filter: var(--prop-dim);
+}
+
+.steam path {
+  stroke: var(--steam);
+  stroke-width: 2;
+  fill: none;
+  stroke-linecap: round;
+  transform-box: view-box;
+  animation: steam 3.4s ease-in-out infinite;
+}
+
+.steam path:nth-child(2) {
+  animation-delay: -1.7s;
+}
+
+@keyframes steam {
+  0% {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  40% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-9px);
+  }
+}
+
+.cat-breathe {
+  transform-origin: 58px 150px;
+  transform-box: view-box;
+  animation: breathe 4.2s ease-in-out infinite;
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(1.045);
+  }
+}
+
+.zzz text {
+  font-family: var(--heading-font-stack);
+  font-weight: 600;
+  font-size: 10px;
+  fill: var(--text-muted);
+  opacity: 0;
+}
+
+:root[data-theme="night"] .zzz text {
+  animation: zzz 4.5s ease-in-out infinite;
+}
+
+.zzz text:nth-child(2) {
+  animation-delay: 0.6s;
+  font-size: 12px;
+}
+
+.zzz text:nth-child(3) {
+  animation-delay: 1.2s;
+  font-size: 14px;
+}
+
+@keyframes zzz {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  30%,
+  60% {
+    opacity: 1;
+  }
+}
+
+.candle-flame {
+  fill: var(--flame);
+  opacity: 0;
+  transform-origin: 56px 148px;
+  transform-box: view-box;
+  transition: opacity 0.5s ease;
+}
+
+.candle-glow {
+  fill: var(--beam);
+  filter: blur(9px);
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+
+:root[data-theme="night"] .candle-flame {
+  opacity: 1;
+  filter: drop-shadow(0 0 4px rgba(255, 190, 90, 0.9));
+  animation: flicker 1.9s ease-in-out infinite;
+}
+
+:root[data-theme="night"] .candle-glow {
+  opacity: 0.45;
+  animation: glow-flicker 1.9s ease-in-out infinite;
+}
+
+@keyframes flicker {
+  0%,
+  100% {
+    transform: scale(1, 1) rotate(0deg);
+  }
+  25% {
+    transform: scale(0.94, 1.08) rotate(-3deg);
+  }
+  55% {
+    transform: scale(1.04, 0.95) rotate(2deg);
+  }
+  80% {
+    transform: scale(0.97, 1.04) rotate(-1deg);
+  }
+}
+
+@keyframes glow-flicker {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.32;
   }
 }
 
@@ -380,10 +646,19 @@ h1 {
   transform: scaleX(-1);
 }
 
-/* Only where there's empty wall beside the content. */
-@media (max-width: 1340px) {
-  .hanging-vine {
+/* Wall decor only where there's empty wall beside the content; below
+   that, the floor strip under the editor takes the basket and plant. */
+@media (max-width: 1339px) {
+  .hanging-vine,
+  .fairy-curtain,
+  .wall-clock,
+  .polaroids,
+  .corner-prop {
     display: none;
+  }
+
+  .room-floor {
+    display: flex;
   }
 }
 
@@ -417,15 +692,24 @@ h1 {
   .sway,
   .sway-slow,
   .lamp:hover .cord,
-  :root[data-theme="night"] .fairy-lights .bulb,
-  :root[data-theme="night"] .fairy-lights .bulb-glow {
+  .steam path,
+  .cat-breathe,
+  :root[data-theme="night"] .fl-dot,
+  :root[data-theme="night"] .fl-glow,
+  :root[data-theme="night"] .zzz text,
+  :root[data-theme="night"] .candle-flame,
+  :root[data-theme="night"] .candle-glow {
     animation: none;
+  }
+
+  :root[data-theme="night"] .zzz text {
+    opacity: 0.8;
   }
 }
 
 @media (max-width: 560px) {
   .desk-nook {
-    width: 180px;
+    width: 300px;
     margin-top: -1.5rem;
   }
 }

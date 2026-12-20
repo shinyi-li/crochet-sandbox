@@ -5,7 +5,7 @@ import { useRef, useState } from "react"
 import { evaluatePiece } from "../src/evaluate"
 import { makeBlock, sameBlockKind } from "../src/types"
 import type { Block, Construction, Piece, Row, Shape, StitchType } from "../src/types"
-import { DeskNook, RoomDecor } from "./RoomDecor"
+import { DeskNook, RoomDecor, RoomFloor } from "./RoomDecor"
 import { useTheme } from "./theme"
 
 // react-three-fiber touches browser-only internals that break Next's
@@ -339,6 +339,7 @@ export default function Home() {
         <p className="preview-hint">Drag to rotate. This is a stylized guess at proportions, not a measured pattern.</p>
       </div>
       </div>
+      <RoomFloor />
     </main>
     </>
   )
