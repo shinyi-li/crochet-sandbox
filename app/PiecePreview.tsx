@@ -7,7 +7,7 @@ import * as THREE from "three"
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib"
 import type { RowResult } from "../src/evaluate"
 import { pieceExtent } from "../src/profile"
-import { flatChainPaths, flatStitchPlacements, roundStitchPlacements, stitchSpacing } from "../src/stitchPlacements"
+import { flatChainPaths, flatStitchPlacements, roundOneIsOpen, roundStitchPlacements, roundYarnPaths, stitchSpacing } from "../src/stitchPlacements"
 import type { StitchPlacement, Vec3 } from "../src/stitchPlacements"
 import type { Construction } from "../src/types"
 import { YARN_RADIUS_FRACTION } from "../src/yarnPath"
@@ -17,6 +17,8 @@ const STITCH_COLOR = "#d98b5f"
 // A flat piece's chains lie along x with their V's spreading in y, so
 // their front faces +z, toward the default camera.
 const CHAIN_FRONT: Vec3 = { x: 0, y: 0, z: 1 }
+// A round piece's magic ring and round 1 lie flat with their right side up.
+const RING_FRONT: Vec3 = { x: 0, y: 1, z: 0 }
 
 // How far the loop's hole-axis leans from pointing straight outward
 // toward pointing straight up, giving each stitch a diagonal, "crossing
@@ -36,7 +38,7 @@ const ARC_SPIN_RADIANS = Math.PI / 2 - ARC_RADIANS / 2
 function loopMatrix(p: StitchPlacement): THREE.Matrix4 {
   const outward = new THREE.Vector3(p.outward.x, p.outward.y, p.outward.z)
   const along = new THREE.Vector3(p.along.x, p.along.y, p.along.z)
-  const up = new THREE.Vector3(0, 1, 0)
+  const up = new THREE.Vector3(p.up.x, p.up.y, p.up.z)
 
   const holeAxis = outward
     .clone()
@@ -243,26 +245,29 @@ function YarnStrand({ points, front }: { points: Vec3[]; front: Vec3 }) {
 // gets silently overwritten on the very next frame unless the controls'
 // own state is updated too. Owning both the camera and the controls ref
 // in one place is what makes that possible.
-// `bottom` is where the piece starts below its first row: 0 for a round
-// piece's magic circle, one stitch-spacing down for the chain a flat piece
-// starts from, so a lone chain is framed in the middle of the view
-// instead of sitting at the bottom edge with its tail cut off.
-function CameraRig({ extent, bottom }: { extent: { across: number; height: number }; bottom: number }) {
+// The extent's `bottom` is how far below the first row the piece reaches
+// (a flat piece's chain, a round piece's hanging tails), so a lone chain
+// or magic ring is framed in the middle of the view instead of sitting at
+// an edge with its tail cut off.
+// A round piece is looked down on from higher up, since it starts out
+// lying flat (a ring and round 1 seen edge-on would be a thin line).
+function CameraRig({ extent, fromAbove }: { extent: { across: number; height: number; bottom: number }; fromAbove: boolean }) {
   const { camera } = useThree()
   const controlsRef = useRef<OrbitControlsImpl>(null)
 
   useEffect(() => {
     const size = Math.max(extent.across, extent.height, 0.5)
     const distance = size * 2.2
-    const centerY = (bottom + extent.height) / 2
-    camera.position.set(distance * 0.8, centerY + size * 0.45, distance * 0.8)
+    const centerY = extent.bottom + extent.height / 2
+    if (fromAbove) camera.position.set(distance * 0.36, centerY + distance * 0.85, distance * 0.36)
+    else camera.position.set(distance * 0.8, centerY + size * 0.45, distance * 0.8)
     camera.updateProjectionMatrix()
     const controls = controlsRef.current
     if (controls) {
       controls.target.set(0, centerY, 0)
       controls.update()
     }
-  }, [camera, extent.across, extent.height, bottom])
+  }, [camera, extent.across, extent.height, extent.bottom, fromAbove])
 
   return <OrbitControls ref={controlsRef} enablePan={false} minDistance={0.3} />
 }
@@ -294,12 +299,16 @@ export function PiecePreview({
   construction: Construction
   night?: boolean
 }) {
-  const extent = useMemo(() => pieceExtent(results, construction), [results, construction])
+  const extent = useMemo(
+    () => pieceExtent(results, construction, construction === "round" && roundOneIsOpen(results)),
+    [results, construction]
+  )
   const placements = useMemo(
     () => (construction === "round" ? roundStitchPlacements(results) : flatStitchPlacements(results)),
     [results, construction]
   )
-  const chainPaths = useMemo(() => (construction === "flat" ? flatChainPaths(results) : []), [results, construction])
+  const chainPaths = useMemo(() => (construction === "flat" ? flatChainPaths(results) : roundYarnPaths(results)), [results, construction])
+  const front = construction === "flat" ? CHAIN_FRONT : RING_FRONT
 
   return (
     <div className="preview-canvas">
@@ -308,9 +317,9 @@ export function PiecePreview({
         <StitchLoops placements={placements} />
         <Posts placements={placements} />
         {chainPaths.map((points, i) => (
-          <YarnStrand key={i} points={points} front={CHAIN_FRONT} />
+          <YarnStrand key={i} points={points} front={front} />
         ))}
-        <CameraRig extent={extent} bottom={construction === "flat" ? -stitchSpacing() : 0} />
+        <CameraRig extent={extent} fromAbove={construction === "round"} />
       </Canvas>
     </div>
   )

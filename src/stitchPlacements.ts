@@ -1,6 +1,8 @@
 import type { RowResult } from "./evaluate"
 import type { Row } from "./types"
 import { SCENE_UNITS_PER_INCH, STITCHES_PER_INCH_ASSUMED } from "./profile"
+import { canDrawOpenRoundOne, canDrawRoundOne, cinchedRingPath, openMagicRingPath, openRoundOnePath, roundOneYarnPath } from "./ringPath"
+import { roundRings } from "./roundProfile"
 import { chainYarnPath, flatYarnPath } from "./yarnPath"
 import type { Vec3, WorkedStitch, YarnRow } from "./yarnPath"
 
@@ -14,6 +16,10 @@ export interface StitchPlacement {
   // Unit vector along the row, toward the next stitch, used to orient
   // the loop's tilt consistently rather than randomly.
   along: Vec3
+  // Unit vector the stitch stands along, from where it's worked into
+  // toward its top: straight up a flat piece, but out across a round
+  // that's lying flat, and down the side of one that's turned a corner.
+  up: Vec3
   // Where this stitch's post reaches down to: the row below for most
   // stitches, the magic circle center or a foundation chain stitch for
   // the first row. Null only for the foundation chain itself, which has
@@ -23,52 +29,77 @@ export interface StitchPlacement {
 
 // One placement per actual stitch in the row, not per row: this is what
 // lets the preview show individual loops rather than one smooth surface.
-// Round pieces place stitches evenly around each row's circle; flat
-// pieces place them evenly across each row's width. A spacing this
-// constant falls out of inverting the same fixed-gauge assumption used
-// for the circumference math elsewhere, which is why one stitch size
-// works for the whole piece without scaling row by row.
+// Round pieces place stitches evenly around each round's circle (see
+// roundRings for where each round sits); flat pieces place them evenly
+// across each row's width. A spacing this constant falls out of the
+// fixed-gauge assumption used for the circumference math elsewhere,
+// which is why one stitch size works for the whole piece.
+//
+// Round 1, when it's drawn as real yarn worked into the magic ring (see
+// roundYarnPaths), gets no placements of its own.
 export function roundStitchPlacements(results: RowResult[]): StitchPlacement[] {
   const placements: StitchPlacement[] = []
-  // Starts at the magic circle itself: a single point at the center,
-  // height 0, which is exactly what every first-round stitch's post
-  // should reach down to.
-  let prevRadius = 0
-  let prevY = 0
+  const sp = stitchSpacing()
+  const { rounds } = roundRings(results)
+  const yarnFirst = roundOneAsYarn(results) !== null
 
-  results.forEach((r, rowIndex) => {
-    if (r.stitchCount <= 0) return
-    const radiusInches = r.stitchCount / (2 * Math.PI * STITCHES_PER_INCH_ASSUMED)
-    const heightInches = r.cumulativeHeight / STITCHES_PER_INCH_ASSUMED
-    const radius = radiusInches * SCENE_UNITS_PER_INCH
-    const y = heightInches * SCENE_UNITS_PER_INCH
+  rounds.forEach(({ result: r, r: radius, y, up, from }, roundIndex) => {
+    if (roundIndex === 0 && yarnFirst) return
     // A stitch inserts into the stitch below it, which centers it over the
-    // gap between two stitches of the row beneath, not stacked directly on
-    // top of one. Alternating a half-stitch rotation every other row is
-    // what produces that brick-like nesting instead of a plain grid.
-    const brickOffset = (rowIndex % 2) * (Math.PI / r.stitchCount)
-
+    // gap between two stitches of the round beneath, not stacked directly
+    // on top of one. Alternating a half-stitch rotation every other round
+    // is what produces that brick-like nesting instead of a plain grid.
+    const brickOffset = (roundIndex % 2) * (Math.PI / r.stitchCount)
     for (let k = 0; k < r.stitchCount; k++) {
       const angle = (2 * Math.PI * k) / r.stitchCount + brickOffset
-      const outward: Vec3 = { x: Math.cos(angle), y: 0, z: Math.sin(angle) }
-      const along: Vec3 = { x: -Math.sin(angle), y: 0, z: Math.cos(angle) }
-      // Straight down at the same angle, transitioning from this row's
-      // radius to the row below's: follows the piece's taper rather than
-      // assuming a constant radius, so a post leans outward on a
-      // widening round the same way a real stitch would.
-      const postTo: Vec3 = { x: prevRadius * outward.x, y: prevY, z: prevRadius * outward.z }
+      const radial: Vec3 = { x: Math.cos(angle), y: 0, z: -Math.sin(angle) }
+      // the outward face is square to the way the stitch stands
+      const outward: Vec3 = { x: -up[1] * radial.x, y: up[0], z: -up[1] * radial.z }
       placements.push({
-        position: { x: radius * outward.x, y, z: radius * outward.z },
+        position: { x: radius * sp * radial.x, y: y * sp, z: radius * sp * radial.z },
         outward,
-        along,
-        postTo,
+        along: { x: -Math.sin(angle), y: 0, z: -Math.cos(angle) },
+        up: { x: up[0] * radial.x, y: up[1], z: up[0] * radial.z },
+        // down to the round below at the same angle, following the piece's
+        // shape rather than assuming a constant radius
+        postTo: { x: from.r * sp * radial.x, y: from.y * sp, z: from.r * sp * radial.z },
       })
     }
-
-    prevRadius = radius
-    prevY = y
   })
   return placements
+}
+
+// Round 1 drawn as real yarn when it's all one plain worked stitch, which
+// is how a round is started in a magic ring ("6 sc in the ring"). While
+// it's the last round it's still being worked, so the ring is open; once
+// another round has stitches, the tail's been pulled and it's cinched.
+function roundOneAsYarn(results: RowResult[]): { kind: WorkedStitch; count: number; open: boolean } | null {
+  const worked = results.filter((r) => r.stitchCount > 0)
+  const first = worked[0]
+  if (!first) return null
+  const kind = plainRowStitch(first.row)
+  if (!kind) return null
+  const open = worked.length === 1
+  if (!(open ? canDrawOpenRoundOne : canDrawRoundOne)(kind, first.stitchCount)) return null
+  return { kind, count: first.stitchCount, open }
+}
+
+// Whether round 1 is drawn on the ring before it's pulled shut.
+export function roundOneIsOpen(results: RowResult[]): boolean {
+  return roundOneAsYarn(results)?.open ?? false
+}
+
+// A round piece's yarn: the magic ring it starts from, open and waiting
+// for stitches, then with round 1 worked into it, then pulled shut once
+// round 2 is begun.
+export function roundYarnPaths(results: RowResult[]): Vec3[][] {
+  const sp = stitchSpacing()
+  const origin = { x: 0, y: 0, z: 0 }
+  const { ring, rounds } = roundRings(results)
+  if (rounds.length === 0) return [openMagicRingPath(origin, sp)]
+  const yarn = roundOneAsYarn(results)
+  if (yarn) return [(yarn.open ? openRoundOnePath : roundOneYarnPath)(origin, sp, yarn.kind, yarn.count)]
+  return [cinchedRingPath(origin, sp, ring)]
 }
 
 // A row made only of chain stitches. It isn't worked into anything below,
@@ -180,6 +211,7 @@ export function flatStitchPlacements(results: RowResult[]): StitchPlacement[] {
           position: { x, y: centerY, z: 0 },
           outward: { x: 0, y: 0, z: 1 },
           along: { x: 1, y: 0, z: 0 },
+          up: { x: 0, y: 1, z: 0 },
           postTo: { x, y: prevY, z: 0 },
         })
       }

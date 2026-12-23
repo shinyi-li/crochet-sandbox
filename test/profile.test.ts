@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest"
 import { evaluatePiece } from "../src/evaluate"
 import { flatSlabs, latheProfile, pieceExtent, SCENE_UNITS_PER_INCH, STITCHES_PER_INCH_ASSUMED } from "../src/profile"
+import { ringRadius } from "../src/roundProfile"
 import { plainBlock } from "../src/types"
 import type { Piece } from "../src/types"
+
+const SPACING = SCENE_UNITS_PER_INCH / STITCHES_PER_INCH_ASSUMED
 
 function pieceOf(construction: "round" | "flat", ...stitchCounts: number[]): Piece {
   return {
@@ -12,10 +15,10 @@ function pieceOf(construction: "round" | "flat", ...stitchCounts: number[]): Pie
 }
 
 describe("latheProfile", () => {
-  it("starts at the center point for a magic-circle start", () => {
+  it("starts at the cinched magic ring, not a single center point", () => {
     const results = evaluatePiece(pieceOf("round", 6, 12))
     const points = latheProfile(results)
-    expect(points[0]).toEqual({ x: 0, y: 0 })
+    expect(points[0]).toEqual({ x: ringRadius(6) * SPACING, y: 0 })
   })
 
   it("turns a bigger stitch count into a bigger radius", () => {
@@ -25,17 +28,32 @@ describe("latheProfile", () => {
     expect(points[2].x).toBeGreaterThan(points[1].x)
   })
 
-  it("matches the circumference math by hand for one row", () => {
-    const results = evaluatePiece(pieceOf("round", 24))
-    const points = latheProfile(results)
-    const expectedRadiusInches = 24 / (2 * Math.PI * STITCHES_PER_INCH_ASSUMED)
-    expect(points[1].x).toBeCloseTo(expectedRadiusInches * SCENE_UNITS_PER_INCH, 5)
+  it("lies flat while each round adds about 2 pi stitch heights of stitches", () => {
+    // 6, 12, 18 single crochet: the classic flat circle
+    const points = latheProfile(evaluatePiece(pieceOf("round", 6, 12, 18)))
+    for (const p of points) expect(p.y).toBeCloseTo(0, 5)
+    // each round one stitch height further out than the last
+    expect(points[2].x - points[1].x).toBeCloseTo(SPACING, 5)
+    expect(points[3].x - points[2].x).toBeCloseTo(SPACING, 5)
+  })
+
+  it("turns straight down into a wall for a round with no increases", () => {
+    const points = latheProfile(evaluatePiece(pieceOf("round", 6, 12, 12)))
+    expect(Math.abs(points[3].x - points[2].x)).toBeLessThan(0.1 * SPACING)
+    expect(points[3].y).toBeLessThan(points[2].y - 0.99 * SPACING)
+  })
+
+  it("draws back in for a round of decreases, and cups round 1 with too few stitches to lie flat", () => {
+    const points = latheProfile(evaluatePiece(pieceOf("round", 6, 12, 6)))
+    expect(points[3].x).toBeLessThan(points[2].x)
+    const cupped = latheProfile(evaluatePiece(pieceOf("round", 3)))
+    expect(cupped[1].y).toBeLessThan(0)
   })
 
   it("skips a row with no stitches rather than pinching the shape shut", () => {
     const results = evaluatePiece(pieceOf("round", 6, 0, 12))
     const points = latheProfile(results)
-    // center point, then the 6-row, then the 12-row: the empty row contributes nothing
+    // the ring, then the 6-row, then the 12-row: the empty row contributes nothing
     expect(points).toHaveLength(3)
   })
 
@@ -77,5 +95,11 @@ describe("pieceExtent", () => {
     const extent = pieceExtent([], "round")
     expect(extent.across).toBeGreaterThan(0)
     expect(extent.height).toBeGreaterThan(0)
+  })
+
+  it("reaches down far enough for a cinched round piece's hanging tails", () => {
+    const extent = pieceExtent(evaluatePiece(pieceOf("round", 6, 12)), "round")
+    expect(extent.bottom).toBeLessThanOrEqual(-2.7 * SPACING)
+    expect(extent.bottom + extent.height).toBeGreaterThan(0)
   })
 })
